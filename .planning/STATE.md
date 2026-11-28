@@ -20,8 +20,8 @@ See: `.planning/PROJECT.md` (updated 2026-06-02)
 
 **Core value:** A visually striking, conversion-optimized Shopify storefront for swim/lingerie with seamless influencer attribution and frictionless US checkout.
 **Current focus:** v1.0 milestone complete — all 6 phases shipped; store data setup (collections, pages, products) in progress
-**Last session:** 2026-08-02
-Last activity: 2026-08-19 - Completed quick task 260818-sjc: verified live Shopify push works end to end (product + images created and removed). Awaiting read_locations/write_inventory scope before the full 330-product run.
+**Last session:** 2026-09-15
+Last activity: 2026-09-15 - Completed quick task 260915-k4m: verification pass over the supplier order email before the wholesaler is added as a Flow recipient. Template is correct and live-proven on #1001-#1006; the manual-send script was fixed and covered by a regression test. The catalogue-wide style check still cannot run on this clone (supplier fixtures absent) — run it on the machine holding the supplier data before switching the automation on.
 
 ## Current Phase
 
@@ -52,6 +52,7 @@ Next: Supply real integration credentials, run `06-HUMAN-CHECKPOINT.md`, deploy 
 | 260818-sew | Correct advertised size range from XXS–3XL to the real S–4X; real supplier measurements in size guide + One Size table | 2026-08-19 | 3997a4e, 4a35492 | [260818-sew-correct-size-range-from-xxs-3xl-to-real-](./quick/260818-sew-correct-size-range-from-xxs-3xl-to-real-/) |
 | 260818-sjc | Load Shopify credentials from gitignored .env; verified live product+image push works; front-image ordering fix | 2026-08-19 | 84d1615 | [260818-sjc-load-shopify-credentials-from-gitignored](./quick/260818-sjc-load-shopify-credentials-from-gitignored/) |
 | 260824-wq7 | Remove the dead customer-account surface: 5 unreachable customer templates, the unimplemented wishlist heart, the header account icon | 2026-08-24 | 033f77c | [260824-wq7-remove-dead-customer-account-surface](./quick/260824-wq7-remove-dead-customer-account-surface/) |
+| 260915-k4m | Fix the manual-send path printing DO NOT SHIP on every line (metafield shape drift from 3a4a28e); correct the SETUP.md step that told go-live to reinstate the `<pre>` wrapper that stops delivery | 2026-09-15 | uncommitted | [260915-k4m-fix-manual-send-metafield-shape](./quick/260915-k4m-fix-manual-send-metafield-shape/) |
 
 ## Decisions Log
 

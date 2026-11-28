@@ -689,6 +689,49 @@ def main():
           "Vinyl & Velour" in plain and "&amp;" not in plain)
     check("plain text is left unindented", plain.startswith("DROP SHIP ORDER"))
 
+    # ── 11. The manual send builds its lines in the shape the template reads ─
+    # Every check above this point builds its fixture with the local line_item,
+    # so they prove the TEMPLATE is right and say nothing about the script that
+    # feeds it. That gap shipped a real bug: 3a4a28e moved the template from
+    # metafield dot notation to a loop over a list, updated the fixture here to
+    # match, and left render_order.py emitting the old nested dict. The loop
+    # matched nothing, so every line of every manual order read
+    # "** MISSING — DO NOT SHIP THIS LINE **" — a template that passed 47 checks
+    # driven by a caller that could not use it.
+    #
+    # So render through render_order's own construction, not a copy of it.
+    print("\n[11] the manual-send path renders the style it was given")
+    from render_order import line_item as build_line
+
+    # Shaped as load_variants() returns it, i.e. VARIANT_QUERY's node.
+    snapshot_variant = {
+        "sku": "L2316XP", "title": "Purple / 1X/2X",
+        "availableForSale": True,
+        "selectedOptions": [{"name": "Color", "value": "Purple"},
+                            {"name": "Size", "value": "1X/2X"}],
+        "product": {"title": "Lace teddy — Style L2316X", "status": "ACTIVE"},
+    }
+    manual = render(src, {"account": "C054727", "order": {
+        "name": "MANUAL-001", "shippingAddress": ADDRESS,
+        "lineItems": [build_line("L2316XP", 1, snapshot_variant, "L2316X")]}})
+    style_lines = [ln.strip() for ln in manual.splitlines()
+                   if ln.strip().startswith("STYLE")]
+    check("the style reaches the email", style_lines == ["STYLE ....... L2316X"],
+          f"got {style_lines}")
+    check("no DO NOT SHIP stall on a line that has a style",
+          "MISSING" not in manual)
+    check("colour and size survive the same path",
+          "COLOR ....... Purple" in manual and "SIZE ........ 1X/2X" in manual)
+
+    # The stall must still fire when the style genuinely is absent — the
+    # backfill missing a new variant is the case it exists for.
+    stalled = render(src, {"account": "C054727", "order": {
+        "name": "MANUAL-002", "shippingAddress": ADDRESS,
+        "lineItems": [build_line("NEW1", 1, snapshot_variant, None)]}})
+    check("an absent style still stalls rather than guessing",
+          "MISSING" in stalled and "NEW1" not in
+          "".join(ln for ln in stalled.splitlines() if "STYLE" in ln))
+
     if args.show:
         print("\n" + "=" * 60 + "\nSAMPLE\n" + "=" * 60)
         print(t)

@@ -16,7 +16,7 @@ already has been.
 |---|---|
 | `custom.supplier_style` variant metafield | **Created and populated on all 1,522 live variants**, admin access `PUBLIC_READ_WRITE` so Flow can read it |
 | Email body template | `supplier-order-email.liquid` in this folder |
-| Correctness tests | `render_test.py` — 44 checks, all passing |
+| Correctness tests | `render_test.py` — 51 checks, all passing (section `[2]` additionally needs the supplier fixtures, or it reports `SKIP`) |
 
 ### Proven end to end — orders #1001 to #1005 (2026-09-10)
 
@@ -67,6 +67,19 @@ hand. The duplicate guard is live rather than decorative: a re-run of the same
 order now fails the condition and cannot send twice.
 
 ### Still outstanding
+
+- [ ] **Re-run the catalogue-wide style check first — it gates the switch below.**
+      `render_test.py` section `[2]` reports `SKIP` unless
+      `source/liveinventory.csv` and `out/live_variants_full.json` are present,
+      and a clone without them proves only that the template is well-formed, not
+      that the catalogue behind it is. It is the check that catches a variant
+      added since the last backfill, which reaches the supplier as `DO NOT SHIP`:
+
+      ```bash
+      python scripts/backfill-supplier-style.py --apply
+      python data/suppliers/elegant-moments/flow/render_order.py --refresh --sku 2990BP
+      python data/suppliers/elegant-moments/flow/render_test.py   # expect no SKIP
+      ```
 
 - [ ] **Add `dropship@elegantmomentslingerie.com`** as a second comma-separated
       recipient in the email action's To field. Until this is done the orders
@@ -356,10 +369,14 @@ workflow fire, and check the Cc copy:
 - [ ] `COLOR` and `SIZE` are populated and not merged into one field
 - [ ] Order at least one plus-size item and check its style ends in `X`
 - [ ] Line breaks survived. **Order #1001 proved they do not by default** —
-      Flow sends HTML, where a newline is only whitespace, and the whole ITEMS
-      block arrived on one line. `--flow-body` now emits a `<pre>` wrapper and
-      escapes every output, which fixes it. Regenerate and repaste if your
-      body predates that
+      Flow renders the body as *Markdown*, so consecutive unindented lines
+      reflow into one paragraph and the whole ITEMS block arrived on one line.
+      `--flow-body` now indents every line by four spaces, which makes the
+      message a code block and holds the newlines. Regenerate and repaste if
+      your body predates 2026-09-10.
+      **Do not reach for `<pre>` or `| escape`** — an earlier attempt wrapped
+      the body in `<pre>` and the email stopped arriving at all, and escaping
+      inside a code block would print `Vinyl &amp; Velour` to the supplier
 - [ ] The order picked up the `em-sent` tag
 - [ ] Refund the test order — and **untick restock**. Shopify inventory here is
       a supplier snapshot, not stock we hold; restocking oversells the item

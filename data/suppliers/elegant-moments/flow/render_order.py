@@ -107,6 +107,36 @@ def load_inventory():
         return {r["SKU"].strip(): r for r in csv.DictReader(fh)}
 
 
+def line_item(sku, qty, variant, style):
+    """One order line, shaped the way Flow exposes it to the template.
+
+    `metafields` is a LIST of namespace/key/value records, not a nested dict.
+    Flow rejects metafield dot notation, so the template loops over the list and
+    matches on namespace and key — see the comment block in the .liquid.
+
+    This lives in a function so render_test.py can render through the *same*
+    construction the manual send uses. It previously built a nested
+    {"custom": {"supplier_style": ...}} dict, which the loop never matches: the
+    template fell through to its missing-data branch and printed
+    "** MISSING — DO NOT SHIP THIS LINE **" on every line of every manual order.
+    The tests did not catch it because they built their own fixture in the
+    correct shape, so the two drifted apart silently. Build the line here or the
+    same drift happens again.
+    """
+    return {
+        "sku": sku, "quantity": qty,
+        "product": {"title": variant["product"]["title"]},
+        "variant": {
+            "title": variant["title"],
+            "selectedOptions": variant["selectedOptions"],
+            "metafields": [
+                {"namespace": "custom", "key": "supplier_style",
+                 "value": style or ""},
+            ],
+        },
+    }
+
+
 INDENT = "    "
 
 
@@ -227,15 +257,7 @@ def main():
             if style and row["STYLE"].strip() != style:
                 notes.append(f"{sku}: metafield style {style} disagrees with "
                              f"supplier STYLE {row['STYLE']} — DO NOT SEND")
-        items.append({
-            "sku": sku, "quantity": qty,
-            "product": {"title": v["product"]["title"]},
-            "variant": {
-                "title": v["title"],
-                "selectedOptions": v["selectedOptions"],
-                "metafields": {"custom": {"supplier_style": style or ""}},
-            },
-        })
+        items.append(line_item(sku, qty, v, style))
 
     address = dict(PLACEHOLDER_ADDRESS)
     account, sender = None, None
