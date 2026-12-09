@@ -17,10 +17,10 @@ product price.
 
 ## Solution
 
-- Pricing target: an item that costs us **$5** sells for **$30**, and that price
-  covers shipping. That is a 6× multiplier, up from today's 2.75× with a $21.95
-  floor (commit 28760be, in `build_import.py`). Confirm before building whether
-  "$5 → $30" means a flat 6× or cost + a fixed amount for shipping.
+- Pricing rule (decided 2026-12-09): **price = 6 × our cost**, so a $5 item
+  sells for $30 and a $10 item for $60. Shipping is paid out of that margin.
+  Replaces today's 2.75× with a $21.95 floor (commit 28760be, in
+  `build_import.py`). Decide whether a minimum price is still needed.
 - Check the new price still covers the affiliate commission and any discount
   codes on the cheapest items.
 - Change the announcement bar to say free shipping with no threshold, and remove

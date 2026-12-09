@@ -81,7 +81,7 @@ Next: Supply real integration credentials, run `06-HUMAN-CHECKPOINT.md`, deploy 
 
 Added 2026-12-09. Details in `.planning/todos/pending/`.
 
-- [ ] Free shipping on every order; price so a $5 cost sells at $30 — [file](./todos/pending/2026-12-09-free-shipping-on-every-order.md)
+- [ ] Free shipping on every order; price = 6× cost ($5 → $30) — [file](./todos/pending/2026-12-09-free-shipping-on-every-order.md)
 - [ ] Reprice the catalogue to match — [file](./todos/pending/2026-12-09-reprice-catalogue.md)
 - [ ] Plan go-live for January 2027 — [file](./todos/pending/2026-12-09-go-live-january.md)
 - [ ] Valentine's Day collection and outfit posts — [file](./todos/pending/2026-12-09-valentines-day-collection.md)

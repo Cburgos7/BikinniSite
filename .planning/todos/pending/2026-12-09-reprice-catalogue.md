@@ -14,7 +14,7 @@ Shopify still has the old 2.75× price.
 
 ## Solution
 
-- Change the multiplier and floor in `build_import.py`, regenerate the import.
+- Change the multiplier to 6× (and revisit the floor) in `build_import.py`, regenerate the import.
 - Push the new prices to Shopify through the Admin API pipeline (update
   existing variants rather than recreating products).
 - Decide whether to keep a "compare at" price to show a discount.
