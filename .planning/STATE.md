@@ -81,9 +81,9 @@ Next: Supply real integration credentials, run `06-HUMAN-CHECKPOINT.md`, deploy 
 
 Added 2026-12-09. Details in `.planning/todos/pending/`.
 
-- [ ] Free shipping on every order; price = 6× cost ($5 → $30) — [file](./todos/pending/2026-12-09-free-shipping-on-every-order.md)
-- [ ] Reprice the catalogue to match — [file](./todos/pending/2026-12-09-reprice-catalogue.md)
-- [ ] Plan go-live for January 2027 — [file](./todos/pending/2026-12-09-go-live-january.md)
-- [ ] Valentine's Day collection and outfit posts — [file](./todos/pending/2026-12-09-valentines-day-collection.md)
-- [ ] Email agent that checks stock and forwards orders to the wholesaler — [file](./todos/pending/2026-12-09-email-order-agent.md)
+- [~] Free shipping on every order; price = 6× cost ($5 → $30) — live 2026-12-09; owner still sets the admin shipping rate and policy — [file](./todos/pending/2026-12-09-free-shipping-on-every-order.md)
+- [x] Reprice the catalogue to match — pushed live 2026-12-09 — [file](./todos/pending/2026-12-09-reprice-catalogue.md)
+- [~] Plan go-live for January 2027 — checklist in `LAUNCH-CHECKLIST.md`, target Mon Jan 11 — [file](./todos/pending/2026-12-09-go-live-january.md)
+- [~] Valentine's Day collection and outfit posts — plan + 21-product shortlist in `research/VALENTINES.md`, order-by Jan 31 — [file](./todos/pending/2026-12-09-valentines-day-collection.md)
+- [~] Email agent that checks stock and forwards orders to the wholesaler — design in `research/EMAIL-AGENT.md`, owner questions open — [file](./todos/pending/2026-12-09-email-order-agent.md)
 - [ ] Brand Ambassador page with affiliate signup and Gmail contact — [file](./todos/pending/2026-12-09-brand-ambassador-page.md)

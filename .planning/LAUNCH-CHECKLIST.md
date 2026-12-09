@@ -1,0 +1,42 @@
+# Launch checklist — target Mon Jan 11, 2027
+
+Audited 2026-12-09 against the live store (read-only Admin API) and the repo.
+Launching by Jan 11 leaves three weeks of Valentine's selling before the
+Jan 31 order-by date (see `.planning/research/VALENTINES.md`).
+
+Legend: ✅ done · ⚠️ needs the owner · 🔧 Claude can do once approved
+
+## Must have before real orders
+
+| # | Item | State | Who |
+|---|---|---|---|
+| 1 | Real payment provider; turn off the test gateway | Test gateway only — every order so far is `test: true` | ⚠️ Owner (Settings → Payments) |
+| 2 | Shipping rate set to **free on every order** | Theme says free; admin rate unverified (app lacks `read_shipping`) | ⚠️ Owner (Settings → Shipping and delivery) |
+| 3 | Shipping policy updated to "free on every order" | Draft in `.planning/research/POLICIES.md` §B | ⚠️ Owner (Settings → Policies) |
+| 4 | Order forwarding to Elegant Moments switched on | Flow works end to end (#1006) but only emails us | ⚠️ Owner adds `dropship@elegantmomentslingerie.com` in Flow — or 🔧 email agent (`.planning/research/EMAIL-AGENT.md`) |
+| 5 | Verify `premierle.com` as a Shopify email sender (CNAME + DMARC at IONOS) | Not done; order mail goes out via shopifyemail.com and can be filtered silently | ⚠️ Owner (DNS) |
+| 6 | Custom domain | **Primary domain is still `velvet-tide-2.myshopify.com`** | ⚠️ Owner buys/connects; decide which domain |
+| 7 | Refund, shipping and terms policies published | Drafts in `POLICIES.md`; can't read live policies (no `read_legal_policies`) | ⚠️ Owner pastes, or grants scope |
+| 8 | Remove store password / open the storefront | Check Online Store → Preferences | ⚠️ Owner |
+| 9 | Place one real order end to end (real card, refund after) | — | ⚠️ Owner |
+
+## Should have
+
+| # | Item | State | Who |
+|---|---|---|---|
+| 10 | Klaviyo company ID | `KLAVIYO_COMPANY_ID_PLACEHOLDER` in `config/settings_data.json` (script is skipped while it's a placeholder) | ⚠️ Owner provides ID, 🔧 set it |
+| 11 | Google Analytics 4 ID | `G-XXXXXXXXXX` placeholder | ⚠️ Owner creates property, 🔧 set it |
+| 12 | UpPromote merchant ID | Placeholder — but the UpPromote app embed is installed, which may make the theme setting unnecessary. Confirm referral links track on a test order | 🔧 verify |
+| 13 | Brand Ambassadors page | Built on branch `feat/brand-ambassador-page` (261209-amb); not merged | 🔧 merge + create page (app has `write_content`); ⚠️ Gmail address |
+| 14 | Valentine's collection and home page | Shortlist ready in `VALENTINES.md` | 🔧 on approval |
+| 15 | 10 products still draft (e.g. em-1725q, no photo) | 663 active / 10 draft | 🔧 review; publish those with photos |
+| 16 | `sale` collection is empty but linked from the nav | 0 products | ⚠️ decide: hide link or add items |
+| 17 | Re-pull supplier inventory before launch | Local `liveinventory.csv` is from Aug 18 | ⚠️ download, 🔧 re-run import with `--inventory-only` |
+| 18 | Compare-at prices (show a "was" price)? | Open question from repricing | ⚠️ decide |
+
+## Done
+
+- ✅ Theme v1.0 (6 phases), 663 products live with photos
+- ✅ Free shipping copy and 6× pricing ($29.95 floor) live — 2026-12-09
+- ✅ Affiliate signup embedded on /pages/affiliates
+- ✅ Flow outbound order email with duplicate guard (`em-sent`)
