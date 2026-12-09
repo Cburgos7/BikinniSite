@@ -2,7 +2,7 @@
   {%- if section.settings.text != blank -%}
     {{ section.settings.text }}
   {%- else -%}
-    Free shipping on orders over ${{ section.settings.free_shipping_threshold }} &middot; New drops weekly &middot; US-based
+    Free shipping on every order &middot; New drops weekly &middot; US-based
   {%- endif -%}
 </div>
 
@@ -15,12 +15,6 @@
       "id": "text",
       "label": "Announcement text",
       "info": "Leave blank to show the free shipping message automatically."
-    },
-    {
-      "type": "number",
-      "id": "free_shipping_threshold",
-      "label": "Free shipping threshold ($)",
-      "default": 70
     }
   ],
   "presets": [{ "name": "Announcement Bar" }]

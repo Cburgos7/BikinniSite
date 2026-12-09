@@ -325,13 +325,7 @@ We ship within the **United States** only. We do not ship internationally at thi
 
 #### 2. Cost
 
-| Order value | Shipping |
-|---|---|
-| Under $75 | **$7.95** flat |
-| $75 and over | **Free** |
-
-The free-shipping threshold is calculated on the merchandise subtotal after any discounts, and
-before tax.
+Shipping is **free on every order**, with no minimum spend.
 
 #### 3. Dispatch time
 

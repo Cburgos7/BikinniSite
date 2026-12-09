@@ -48,36 +48,9 @@
     </button>
   </div>
 
-  <!-- Free shipping progress bar -->
-  <div
-    class="px-6 py-3 bg-sand"
-    data-threshold="{{ section.settings.free_shipping_threshold }}"
-  >
-    <div class="w-full bg-sand h-1.5 rounded-full overflow-hidden" style="background-color: #e5d5c0;">
-      <div
-        id="shipping-bar-fill"
-        class="bg-coral h-full rounded-full transition-all duration-500"
-        style="width: 0%;"
-      ></div>
-    </div>
-    <p id="shipping-bar-text" class="font-body text-sm text-deep mt-1">
-      {%- comment -%}
-        The money filters take CENTS. Comparing and subtracting in dollars and
-        then handing the dollar figure to money_without_currency divided it by
-        100 a second time, so the $75.00 threshold printed as "$0.75" on every
-        page with an empty cart. Do the whole calculation in cents instead; the
-        data-threshold attribute above stays in dollars because cart-drawer.js
-        reads it that way.
-      {%- endcomment -%}
-      {%- assign threshold = section.settings.free_shipping_threshold | default: 70 -%}
-      {%- assign threshold_cents = threshold | times: 100 -%}
-      {%- if cart.total_price >= threshold_cents -%}
-        You've unlocked free shipping!
-      {%- else -%}
-        {%- assign remaining_cents = threshold_cents | minus: cart.total_price -%}
-        You're ${{ remaining_cents | money_without_currency }} away from free shipping!
-      {%- endif -%}
-    </p>
+  <!-- Every order ships free, so there is no threshold to count down to. -->
+  <div class="px-6 py-3 bg-sand">
+    <p class="font-body text-sm text-deep">Free shipping on every order</p>
   </div>
 
   <!-- Items scroll area -->
@@ -171,7 +144,7 @@
       <span class="font-body text-sm text-mid uppercase tracking-widest">Subtotal</span>
       <span id="cart-subtotal" class="font-body text-deep">{{ cart.total_price | money }}</span>
     </div>
-    <p class="text-mid text-xs mt-1">Shipping &amp; taxes calculated at checkout</p>
+    <p class="text-mid text-xs mt-1">Free shipping &middot; taxes calculated at checkout</p>
     <a
       id="cart-checkout-btn"
       href="{{ routes.cart_url }}/checkout"
@@ -186,14 +159,7 @@
 {% schema %}
 {
   "name": "Cart Drawer",
-  "settings": [
-    {
-      "type": "number",
-      "id": "free_shipping_threshold",
-      "label": "Free shipping threshold ($)",
-      "default": 70
-    }
-  ],
+  "settings": [],
   "presets": [{ "name": "Cart Drawer" }]
 }
 {% endschema %}

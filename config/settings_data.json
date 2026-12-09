@@ -18,21 +18,18 @@
       "announcement-bar": {
         "type": "announcement-bar",
         "settings": {
-          "text": "",
-          "free_shipping_threshold": 70
+          "text": ""
         }
       },
       "header": {
         "type": "header",
         "settings": {
-          "nav_handles": "new-in,lingerie,swimwear,leather-vinyl,plus-size,menswear,sale",
-          "free_shipping_threshold": 70
+          "nav_handles": "new-in,lingerie,swimwear,leather-vinyl,plus-size,menswear,sale"
         }
       },
       "cart-drawer": {
         "type": "cart-drawer",
         "settings": {
-          "free_shipping_threshold": 70
         }
       },
       "footer": {

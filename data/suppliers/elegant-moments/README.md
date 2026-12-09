@@ -65,7 +65,8 @@ Options:
 | Flag | Default | Notes |
 |---|---|---|
 | `--catalogue` | `2026` | Which workbook to build. |
-| `--markup` | `2.5` | Retail = wholesale × markup, rounded to nearest `.95`. |
+| `--markup` | `6` | Retail = wholesale × markup, rounded to nearest `.95`. |
+| `--price-floor` | `29.95` | Minimum retail price. Every order ships free, so the floor keeps the cheapest items profitable after postage. `0` disables. |
 | `--image-base` | *(empty)* | Base URL for product images. While empty, `Image Src` is left blank. |
 | `--status` | `draft` | Products import unpublished so you can review before they go live. |
 | `--out` | *(catalogue's out dir)* | Output path. |

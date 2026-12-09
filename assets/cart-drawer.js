@@ -1,7 +1,7 @@
 /**
  * cart-drawer.js
  * Cart drawer open/close, quantity updates via Shopify Ajax Cart API,
- * free shipping progress bar, and nav badge update.
+ * and nav badge update.
  */
 
 import { trackBeginCheckout } from './ga4.js';
@@ -111,16 +111,8 @@ export default function init() {
     const cartEmpty = document.getElementById('cart-empty');
     const cartFooter = document.getElementById('cart-footer');
     const subtotalEl = document.getElementById('cart-subtotal');
-    const shippingFill = document.getElementById('shipping-bar-fill');
-    const shippingText = document.getElementById('shipping-bar-text');
 
     if (!drawer || !overlay || !closeBtn || !toggleBtn) return;
-
-    // Read threshold from data attribute
-    const barContainer = document.querySelector('[data-threshold]');
-    const threshold = barContainer
-      ? parseInt(barContainer.dataset.threshold, 10) || 70
-      : 70;
 
     const openDrawer = () => {
       drawer.classList.remove('translate-x-full');
@@ -252,21 +244,6 @@ export default function init() {
       // Update subtotal
       if (subtotalEl) {
         subtotalEl.textContent = formatPrice(cart.total_price);
-      }
-
-      // Update free shipping bar
-      const totalDollars = cart.total_price / 100;
-      const progressPct = Math.min((totalDollars / threshold) * 100, 100);
-      if (shippingFill) {
-        shippingFill.style.width = progressPct + '%';
-      }
-      if (shippingText) {
-        if (totalDollars >= threshold) {
-          shippingText.textContent = "You've unlocked free shipping!";
-        } else {
-          const remaining = (threshold - totalDollars).toFixed(2);
-          shippingText.textContent = `You're $${remaining} away from free shipping!`;
-        }
       }
 
       // Toggle empty/footer states

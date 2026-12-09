@@ -27,3 +27,14 @@ product price.
   the "$X away from free shipping" progress bar from the cart drawer.
 - Set Shopify's shipping rate to free for every order (Settings → Shipping).
 - Update the shipping policy and FAQ copy to match.
+
+## Progress (2026-12-09)
+
+- [x] Theme copy: announcement bar, ticker, cart drawer and cart page say free
+      shipping on every order; threshold settings and progress bar removed.
+- [x] Pricing rule: 6x cost with a $29.95 floor in `build_import.py`.
+- [x] Shipping policy draft in `.planning/research/POLICIES.md` updated.
+- [ ] Shopify admin: set the shipping rate to free for every order
+      (Settings → Shipping and delivery), and paste the updated shipping policy.
+- [ ] Push new prices to the live store (`push_products.py --update-prices`,
+      per catalogue).

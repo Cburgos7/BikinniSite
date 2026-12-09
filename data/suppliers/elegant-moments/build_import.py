@@ -328,10 +328,17 @@ def titleize(text, style):
 # 6.7%. So markup and floor were raised together -- neither lever is enough alone.
 #
 # At 2.75x with a $21.95 floor, the worst case in the catalogue (cheapest item,
-# dearest postage, discount and commission both applied) still affords 15.8%
-# commission, so the programme pays on EVERY order rather than only above a
-# minimum basket. See .planning/research/REFERRALS.md.
-DEFAULT_PRICE_FLOOR = 21.95
+# dearest postage, discount and commission both applied) still afforded 15.8%
+# commission. See .planning/research/REFERRALS.md.
+#
+# 2026-12-09: the store moved to free shipping on every order, so postage is
+# now always ours rather than only above a threshold. The rule became 6x cost
+# (a $5 item sells at $29.95) with the floor raised to $29.95. Without the floor
+# 223 of 1,522 live variants lose money at $12 postage with a 10% code and 15%
+# commission (the cheapest, $1.25 wholesale, would sell at $7.95). At $29.95
+# every variant in the catalogue clears that worst case, by $1.33 at the bottom.
+DEFAULT_MARKUP = 6.0
+DEFAULT_PRICE_FLOOR = 29.95
 
 
 def retail_price(wholesale, markup, floor=0.0):
@@ -493,8 +500,9 @@ def main():
                     help="minimum retail price; below this a single-item order "
                          "loses money after the drop-ship fee, postage and "
                          "payment processing (default %(default)s, 0 disables)")
-    ap.add_argument("--markup", type=float, default=2.75,
-                    help="retail multiplier on wholesale cost (default 2.5)")
+    ap.add_argument("--markup", type=float, default=DEFAULT_MARKUP,
+                    help="retail multiplier on wholesale cost "
+                         "(default %(default)s)")
     ap.add_argument("--image-base", default="",
                     help="base URL for product images; when empty, Image Src is "
                          "left blank pending the catalog image manifest")
