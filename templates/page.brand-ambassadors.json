@@ -1,0 +1,16 @@
+{
+  "sections": {
+    "main": {
+      "type": "page-affiliates",
+      "settings": {
+        "heading": "Become a Brand Ambassador",
+        "subtitle": "Share the styles you love. Earn on every order.",
+        "intro_label": "Join Our Ambassador Community",
+        "show_steps": true,
+        "public_contact_email": "",
+        "upromote_url": "https://af.uppromote.com/t2wts0-9b/register"
+      }
+    }
+  },
+  "order": ["main"]
+}

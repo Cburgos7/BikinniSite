@@ -15,7 +15,7 @@
 <!-- D-03 Tier Cards + UpPromote Embed -->
 <section class="max-w-screen-xl mx-auto px-4 lg:px-8 py-12 lg:py-16">
 
-  <p class="font-body text-xs uppercase tracking-widest text-deep text-center mb-8">Join Our Creator Community</p>
+  <p class="font-body text-xs uppercase tracking-widest text-deep text-center mb-8">{{ section.settings.intro_label | escape }}</p>
 
   <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
 
@@ -54,6 +54,30 @@
 
   </div>
 
+  {%- if section.settings.show_steps -%}
+    <!-- How it works -->
+    <div class="mt-16">
+      <p class="font-body text-xs uppercase tracking-widest text-deep text-center">How It Works</p>
+      <ol class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
+        <li class="border-t border-deep/20 pt-6">
+          <p class="font-display text-3xl text-coral">01</p>
+          <p class="font-body text-sm uppercase tracking-widest text-deep mt-2">Apply</p>
+          <p class="font-body text-sm text-mid mt-2">Fill in the short form below. We review every application and reply by email.</p>
+        </li>
+        <li class="border-t border-deep/20 pt-6">
+          <p class="font-display text-3xl text-coral">02</p>
+          <p class="font-body text-sm uppercase tracking-widest text-deep mt-2">Share</p>
+          <p class="font-body text-sm text-mid mt-2">Once approved you get your own link and discount code to share with your followers.</p>
+        </li>
+        <li class="border-t border-deep/20 pt-6">
+          <p class="font-display text-3xl text-coral">03</p>
+          <p class="font-body text-sm uppercase tracking-widest text-deep mt-2">Earn</p>
+          <p class="font-body text-sm text-mid mt-2">Earn commission on every order placed with your link or code, paid out monthly.</p>
+        </li>
+      </ol>
+    </div>
+  {%- endif -%}
+
   <!-- UpPromote embed / fallback -->
   {%- if section.settings.upromote_url != blank -%}
     <iframe
@@ -86,6 +110,13 @@
     </div>
   {%- endif -%}
 
+  {%- if section.settings.public_contact_email != blank -%}
+    <p class="font-body text-sm text-mid text-center mt-10">
+      Questions about the programme? Email us at
+      <a href="mailto:{{ section.settings.public_contact_email | escape }}" class="text-deep underline underline-offset-4 hover:text-coral">{{ section.settings.public_contact_email | escape }}</a>
+    </p>
+  {%- endif -%}
+
 </section>
 
 {% schema %}
@@ -103,6 +134,24 @@
       "id": "subtitle",
       "label": "Subtitle",
       "default": "Earn commissions sharing styles you love."
+    },
+    {
+      "type": "text",
+      "id": "intro_label",
+      "label": "Intro label",
+      "default": "Join Our Creator Community"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_steps",
+      "label": "Show \"How it works\" steps",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "public_contact_email",
+      "label": "Contact email shown on the page",
+      "info": "Always visible when set, even with the signup form embedded. Leave blank to hide."
     },
     {
       "type": "text",
