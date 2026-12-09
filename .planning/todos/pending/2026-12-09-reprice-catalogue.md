@@ -21,3 +21,8 @@ Shopify still has the old 2.75× price.
 - Spot-check a few products on the live store afterwards.
 
 Depends on: free-shipping-on-every-order.
+
+## Done 2026-12-09
+
+All four catalogues repriced at 6x with a $29.95 floor and pushed live.
+Only the compare-at price question is left open.

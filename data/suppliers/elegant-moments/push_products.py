@@ -28,6 +28,7 @@ Re-running is safe: products are matched by handle and skipped if they exist
 
 import argparse
 import base64
+import http.client
 import csv
 import json
 import mimetypes
@@ -121,6 +122,15 @@ class Admin:
                 # 429/5xx are worth backing off on; anything else is fatal.
                 if attempt < retries - 1 and ("HTTP 429" in str(exc)
                                               or "HTTP 5" in str(exc)):
+                    time.sleep(2 ** attempt)
+                    continue
+                raise
+            except (error.URLError, ConnectionError, http.client.HTTPException,
+                    TimeoutError):
+                # Shopify resets idle keep-alive connections mid-run. Every
+                # caller here either reads or sets absolute values (a price, a
+                # tag list), so sending the same request again is harmless.
+                if attempt < retries - 1:
                     time.sleep(2 ** attempt)
                     continue
                 raise

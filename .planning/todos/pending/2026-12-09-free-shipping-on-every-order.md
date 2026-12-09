@@ -36,5 +36,6 @@ product price.
 - [x] Shipping policy draft in `.planning/research/POLICIES.md` updated.
 - [ ] Shopify admin: set the shipping rate to free for every order
       (Settings → Shipping and delivery), and paste the updated shipping policy.
-- [ ] Push new prices to the live store (`push_products.py --update-prices`,
-      per catalogue).
+- [x] Theme live on the storefront (pushed to main 2026-12-09).
+- [x] New prices pushed to the live store, all four catalogues; a re-run
+      reports 0 variants left to change.
