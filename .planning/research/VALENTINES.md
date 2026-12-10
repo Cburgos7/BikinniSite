@@ -69,11 +69,12 @@ supplier stock — re-check before the launch.
 Left out on purpose: Santa and nurse/mouse costumes, neon and striped styles,
 plaid. Dropped: em-1725q sheer thigh hi — still a draft with no photo.
 
-## To set up (needs owner OK — changes the live store)
+## To set up
 
-1. Create a custom collection `valentines` ("Valentine's Edit") with the
-   handles above. The app has `write_products`, so this can be scripted.
-2. Home page: feature the collection (hero or featured-collection section).
+1. ✅ 2026-12-09: custom collection `valentines` ("Valentine's Edit") created
+   with the 21 handles above, manual order, published to the Online Store.
+2. ✅ 2026-12-09: home page `valentines-edit` row (featured-products, 12
+   items) under the hero. Remove it on Feb 15.
 3. Announcement bar text: "Valentine's Edit is here · Order by Jan 31 for
    delivery by Feb 14 · Free shipping on every order".
 4. Affiliates: send the collection link and a posting calendar.

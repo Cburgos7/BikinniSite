@@ -27,8 +27,8 @@ Legend: ✅ done · ⚠️ needs the owner · 🔧 Claude can do once approved
 | 10 | Klaviyo company ID | `KLAVIYO_COMPANY_ID_PLACEHOLDER` in `config/settings_data.json` (script is skipped while it's a placeholder) | ⚠️ Owner provides ID, 🔧 set it |
 | 11 | Google Analytics 4 ID | `G-XXXXXXXXXX` placeholder | ⚠️ Owner creates property, 🔧 set it |
 | 12 | UpPromote merchant ID | Placeholder — but the UpPromote app embed is installed, which may make the theme setting unnecessary. Confirm referral links track on a test order | 🔧 verify |
-| 13 | Brand Ambassadors page | Built on branch `feat/brand-ambassador-page` (261209-amb); not merged | 🔧 merge + create page (app has `write_content`); ⚠️ Gmail address |
-| 14 | Valentine's collection and home page | Shortlist ready in `VALENTINES.md` | 🔧 on approval |
+| 13 | Brand Ambassadors page | ✅ Live at /pages/brand-ambassadors, linked in the footer | ⚠️ Gmail address in the theme editor |
+| 14 | Valentine's collection and home page | ✅ /collections/valentines live; home page row added | ⚠️ social posts |
 | 15 | 10 products still draft (e.g. em-1725q, no photo) | 663 active / 10 draft | 🔧 review; publish those with photos |
 | 16 | `sale` collection is empty but linked from the nav | 0 products | ⚠️ decide: hide link or add items |
 | 17 | Re-pull supplier inventory before launch | Local `liveinventory.csv` is from Aug 18 | ⚠️ download, 🔧 re-run import with `--inventory-only` |
