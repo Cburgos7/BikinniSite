@@ -26,6 +26,14 @@
       "blocks": {},
       "block_order": []
     },
+    "valentines-edit": {
+      "type": "featured-products",
+      "settings": {
+        "heading": "The Valentine's Edit",
+        "fallback_handle": "valentines",
+        "product_count": 12
+      }
+    },
     "featured-products": {
       "type": "featured-products",
       "settings": {}
@@ -58,6 +66,7 @@
   "order": [
     "hero",
     "ticker",
+    "valentines-edit",
     "category-grid",
     "featured-products",
     "social-feed",
