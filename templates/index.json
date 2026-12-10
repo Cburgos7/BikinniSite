@@ -1,5 +1,13 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ *
+ * This file may be updated by the Shopify admin theme editor
+ * or related systems. Please exercise caution as any changes
+ * made to this file may be overwritten.
+ * ------------------------------------------------------------
+ */
 {
-  "name": "Default",
   "sections": {
     "hero": {
       "type": "hero",
@@ -22,9 +30,7 @@
     },
     "category-grid": {
       "type": "category-grid",
-      "settings": {},
-      "blocks": {},
-      "block_order": []
+      "settings": {}
     },
     "valentines-edit": {
       "type": "featured-products",
@@ -44,15 +50,11 @@
     },
     "brand-promise": {
       "type": "brand-promise",
-      "settings": {},
-      "blocks": {},
-      "block_order": []
+      "settings": {}
     },
     "testimonials": {
       "type": "testimonials",
-      "settings": {},
-      "blocks": {},
-      "block_order": []
+      "settings": {}
     },
     "new-arrivals": {
       "type": "new-arrivals",
