@@ -229,3 +229,50 @@ Inventory moves constantly and 498 rows currently hold fewer than 10 units. Re-r
 the script against a fresh `liveinventory.csv` and re-import to update stock levels
 and drop sold-out styles. The descriptions workbook only changes when a new
 collection drops.
+
+## Order agent (dry run)
+
+`order_agent.py` is phase 1 of `.planning/research/EMAIL-AGENT.md`. It reads paid
+orders not yet tagged `em-sent` / `em-hold` / `em-error`, checks every line against
+`source/liveinventory.csv`, and reports one of two decisions:
+
+- **SEND**: prints the exact supplier email (From, To, Cc, Subject and body). The body
+  is rendered through `flow/render_order.py`'s line builder and the same
+  `supplier-order-email.liquid` template.
+- **HOLD**: lists the lines that are short, discontinued, unknown, or have bad style
+  data, and the refund owed for the short units.
+
+**Dry run is the only mode.** Every GraphQL call goes through a read-only wrapper that
+refuses mutations. Nothing is emailed, tagged or refunded. SMTP, tagging and owner
+notification are `NotImplementedError` stubs for phase 2.
+
+```bash
+python order_agent.py                 # every paid, untagged order
+python order_agent.py --order 1006    # one order, whatever its tags
+python order_agent.py --min-stock 2   # treat the last 2 units as unavailable
+python order_agent.py --self-test     # offline, fabricated orders, no network
+```
+
+Each run writes `out/agent/run-<timestamp>.json` and a matching `.txt` copy of the
+stdout report. These files contain customer addresses. They are gitignored and must
+stay that way.
+
+Rules:
+
+- A line is confirmed when its SKU is in the feed (exact match first, then the same
+  `split("-")[0]` fallback that `render_order.py` uses, which is flagged), the row is
+  not `DISCONTINUED`, and `QTY_AVAILABLE - min_stock >= qty`.
+- A missing `custom.supplier_style`, or a style that disagrees with the CSV `STYLE`,
+  also holds the order. It never sends a DO NOT SHIP line.
+- Refund per short line = the line's net paid after all discount allocations × short/qty.
+  Tax is pro-rated from the line's tax lines and added only when prices exclude tax.
+  Shipping is $0.
+- On a HOLD, the agent also queries Shopify's read-only `Order.suggestedRefund` as a
+  cross-check and flags any mismatch.
+- The feed's age is printed on every run and marked STALE after 48 h. While it is
+  stale, the check is advisory.
+
+**Scope limit:** the app has `read_orders` but not `read_all_orders`, so the API
+sees only the last 60 days of orders. `--order 1006` (from 2026-09) returns "not found"
+until that scope is added. That does not affect live use, because new orders are
+picked up within minutes.
