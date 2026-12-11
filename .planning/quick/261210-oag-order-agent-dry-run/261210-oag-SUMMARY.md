@@ -1,0 +1,80 @@
+---
+quick_id: 261210-oag
+commit: 4f59d13
+status: complete
+completed: 2026-12-10
+branch: feat/order-agent-dry-run
+---
+
+# Quick Task 261210-oag: Email order agent, dry-run MVP: Summary
+
+## Built
+
+- `data/suppliers/elegant-moments/order_agent.py`, phase 1 of `.planning/research/EMAIL-AGENT.md`:
+  - **Shopify access.** Reuses `push_products.{load_env_file, mint_token, Admin, STORE}`, wrapped in
+    `ReadOnlyAdmin`, which refuses any GraphQL document containing `mutation` before it reaches the
+    network.
+  - **Order selection.** The queue is `financial_status:paid -tag:em-sent -tag:em-hold -tag:em-error`.
+    Orders that are cancelled, not PAID, or HIGH risk are skipped. `--order N` evaluates one order
+    regardless of its tags and says whether a scheduled run would skip it.
+  - **Stock check.**
+    - SKU lookup: exact match first, then the `render_order.py` prefix fallback, which is flagged.
+    - Holds on: unknown SKU, `DISCONTINUED=Yes`, or `QTY_AVAILABLE - --min-stock < qty`.
+    - Also holds on a missing or mismatched `supplier_style` and on a missing address.
+  - **SEND.** Renders the exact email (From/To/Cc/Subject/Message-ID/body) with
+    `flow/render_order.line_item`, `flow/render_test.render` and the same Liquid template. The body
+    is plain text, not the indented Flow-Markdown body.
+  - **HOLD.**
+    - Refund = line net after all discount allocations × short/qty, rounded half-up per line.
+    - Tax is pro-rated from the line's tax lines and added only when `taxesIncluded` is false.
+      Shipping is $0.
+    - Also reports the full-order total.
+    - Cross-checks against the read-only `Order.suggestedRefund`.
+  - **Output.** Stdout report plus `out/agent/run-<ts>.json` / `.txt` (gitignored). The inventory age
+    is printed and marked STALE after 48 h.
+  - **Phase 2 stubs.** `send_supplier_email`, `tag_order` and `notify_owner_hold` raise
+    `NotImplementedError` and are never called. Their docstrings give the phase 2 sequence: sending
+    marker → SMTP → tag `em-sent` only after SMTP accepts. On failure: `em-error`, no auto retry.
+  - **Self-test.** `--self-test` runs 29 offline checks.
+- `data/suppliers/elegant-moments/README.md` has a new section, "Order agent (dry run)".
+
+## Verification
+
+```
+$ python order_agent.py --self-test
+...
+29/29 passed            (exit 0)
+
+$ python order_agent.py
+inventory: 2572 SKUs, file modified 2026-08-18T20:07, 114.0 days old: STALE (older than 48h) ...
+No orders matched. Nothing to do.
+SUMMARY: 0 send, 0 hold, of 0 order(s) evaluated
+
+$ python order_agent.py --order 1006
+order #1006 not found. The app's read_orders scope only sees orders from the last 60 days; older ones need read_all_orders
+```
+
+- **Why #1006 is not found.** The app's granted scopes include `read_orders` but not
+  `read_all_orders`, and `ordersCount(query:"status:any")` returns 0. Orders #1001 to #1006
+  (2026-09) are outside the 60-day window.
+- **The queries are still valid.** Shopify accepted the full `ORDERS_QUERY` field selection
+  (`risk`, `discountedUnitPriceAfterAllDiscountsSet`, `discountAllocations`, `taxLines`,
+  `variant.metafield`) and the `suggestedRefund` query with no schema errors on API 2025-10.
+- **Offline replay on live catalogue data.** A fabricated order rendered a correct SEND email for
+  `2990BP` (style 2990). A fabricated short order on `1791` (4 in stock, 5 ordered) gave HOLD with a
+  $19.95 refund.
+- **SKU matching.** All 1,522 variants in `out/live_variants_full.json` match a CSV SKU exactly:
+  0 prefix fallbacks, 0 style mismatches. Merged plus-size variants such as `L1193X-1X` keep the
+  supplier's own SKU.
+
+## Left for phase 2
+
+- Add the `read_all_orders` scope, or place a fresh test order, to run the live path end to end.
+- SMTP send (IONOS), tagging with a separate write client, a sending marker / lock (concurrency 1),
+  and the owner notice email.
+- Turn off Flow's email action.
+- Check that `orders(query:)` returns `test:true` orders, which is unverified because no orders are
+  visible.
+- Decide a policy for the stale feed (owner Q2), the default for `--min-stock` (Q4), and partial
+  orders (Q3).
+- Automate the stock feed.

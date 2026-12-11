@@ -21,7 +21,7 @@ See: `.planning/PROJECT.md` (updated 2026-06-02)
 **Core value:** A visually striking, conversion-optimized Shopify storefront for swim/lingerie with seamless influencer attribution and frictionless US checkout.
 **Current focus:** v1.0 milestone complete — all 6 phases shipped; store data setup (collections, pages, products) in progress
 **Last session:** 2026-09-15
-Last activity: 2026-12-09 - Completed quick task 261209-amb: Brand Ambassadors page template
+Last activity: 2026-12-10 - Completed quick task 261210-oag: dry-run order agent; 10 draft hosiery products published; Valentine's social calendar
 
 ## Current Phase
 
@@ -53,6 +53,7 @@ Next: Supply real integration credentials, run `06-HUMAN-CHECKPOINT.md`, deploy 
 | 260818-sjc | Load Shopify credentials from gitignored .env; verified live product+image push works; front-image ordering fix | 2026-08-19 | 84d1615 | [260818-sjc-load-shopify-credentials-from-gitignored](./quick/260818-sjc-load-shopify-credentials-from-gitignored/) |
 | 260824-wq7 | Remove the dead customer-account surface: 5 unreachable customer templates, the unimplemented wishlist heart, the header account icon | 2026-08-24 | 033f77c | [260824-wq7-remove-dead-customer-account-surface](./quick/260824-wq7-remove-dead-customer-account-surface/) |
 | 261209-amb | Brand Ambassadors page template (affiliate signup, how-it-works, contact email) + footer link | 2026-12-09 | 37a0009 | [261209-amb-brand-ambassador-page](./quick/261209-amb-brand-ambassador-page/) |
+| 261210-oag | Dry-run order agent: stock check + supplier email/refund report, read-only | 2026-12-10 | 4f59d13 | [261210-oag-order-agent-dry-run](./quick/261210-oag-order-agent-dry-run/) |
 | 260915-k4m | Fix the manual-send path printing DO NOT SHIP on every line (metafield shape drift from 3a4a28e); correct the SETUP.md step that told go-live to reinstate the `<pre>` wrapper that stops delivery | 2026-09-15 | uncommitted | [260915-k4m-fix-manual-send-metafield-shape](./quick/260915-k4m-fix-manual-send-metafield-shape/) |
 
 ## Decisions Log
@@ -86,5 +87,5 @@ Added 2026-12-09. Details in `.planning/todos/pending/`.
 - [x] Reprice the catalogue to match — pushed live 2026-12-09 — [file](./todos/pending/2026-12-09-reprice-catalogue.md)
 - [~] Plan go-live for January 2027 — checklist in `LAUNCH-CHECKLIST.md`, target Mon Jan 11 — [file](./todos/pending/2026-12-09-go-live-january.md)
 - [~] Valentine's Day collection and outfit posts — /collections/valentines live (21 products) and on the home page 2026-12-09; social posts and announcement bar remain, order-by Jan 31 — [file](./todos/pending/2026-12-09-valentines-day-collection.md)
-- [~] Email agent that checks stock and forwards orders to the wholesaler — design in `research/EMAIL-AGENT.md`, owner questions open — [file](./todos/pending/2026-12-09-email-order-agent.md)
+- [~] Email agent that checks stock and forwards orders to the wholesaler — design in `research/EMAIL-AGENT.md`; dry-run MVP built (261210-oag); needs read_all_orders or a fresh test order, fresh stock feed, owner answers — [file](./todos/pending/2026-12-09-email-order-agent.md)
 - [~] Brand Ambassador page with affiliate signup and Gmail contact — live at /pages/brand-ambassadors 2026-12-09 (261209-amb); owner adds the Gmail in the theme editor — [file](./todos/pending/2026-12-09-brand-ambassador-page.md)

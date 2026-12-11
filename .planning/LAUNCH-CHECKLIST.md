@@ -28,8 +28,8 @@ Legend: ✅ done · ⚠️ needs the owner · 🔧 Claude can do once approved
 | 11 | Google Analytics 4 ID | `G-XXXXXXXXXX` placeholder | ⚠️ Owner creates property, 🔧 set it |
 | 12 | UpPromote merchant ID | Placeholder — but the UpPromote app embed is installed, which may make the theme setting unnecessary. Confirm referral links track on a test order | 🔧 verify |
 | 13 | Brand Ambassadors page | ✅ Live at /pages/brand-ambassadors, linked in the footer | ⚠️ Gmail address in the theme editor |
-| 14 | Valentine's collection and home page | ✅ /collections/valentines live; home page row added | ⚠️ social posts |
-| 15 | 10 products still draft (e.g. em-1725q, no photo) | 663 active / 10 draft | 🔧 review; publish those with photos |
+| 14 | Valentine's collection and home page | ✅ /collections/valentines live; home page row added | ⚠️ post per `research/VALENTINES-SOCIAL.md` |
+| 15 | 10 draft hosiery products | ✅ 2026-12-10: photos attached from the hosiery image set, published, added to /hosiery — 0 drafts left | — |
 | 16 | `sale` collection is empty but linked from the nav | 0 products | ⚠️ decide: hide link or add items |
 | 17 | Re-pull supplier inventory before launch | Local `liveinventory.csv` is from Aug 18 | ⚠️ download, 🔧 re-run import with `--inventory-only` |
 | 18 | Compare-at prices (show a "was" price)? | Open question from repricing | ⚠️ decide |
