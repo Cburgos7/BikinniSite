@@ -1,35 +1,44 @@
 #!/usr/bin/env python3
-"""Email order agent for Elegant Moments drop-ship orders. DRY RUN ONLY.
+"""Email order agent for Elegant Moments drop-ship orders.
 
-Phase 1 (MVP) of .planning/research/EMAIL-AGENT.md. For each paid order that is
-not yet tagged em-sent / em-hold / em-error, it checks every line against the
-supplier's liveinventory.csv and decides:
+Plan: .planning/research/EMAIL-AGENT.md. For each paid order not yet tagged
+em-sent / em-hold / em-error, it checks every line against the supplier's
+liveinventory.csv and decides:
 
-  SEND  every line is confirmed in stock. Prints the exact supplier email
-        (to, subject, body) it WOULD send, rendered through the same template
-        and code path as flow/render_order.py.
-  HOLD  at least one line is short, discontinued, unknown, or has bad style
-        data. Lists the problem lines and the refund owed for the short ones.
-  SKIP  a scheduled run would not touch this order: not paid, cancelled, high
-        fraud risk, or already tagged. It is only evaluated with --order.
+  SEND     every line is in stock: email the supplier the whole order.
+  PARTIAL  some units are short or discontinued: email the supplier only what is
+           in stock and tell the owner the refund owed for the rest
+           (owner policy 2026-12-10: ship the rest, refund the missing items).
+  HOLD     a data problem (unknown SKU, bad style data, no address) or nothing
+           in stock: nothing goes to the supplier; the owner is told.
+  SKIP     not paid, cancelled, high fraud risk, or already tagged.
 
-HARD RULES, enforced in code rather than by convention:
-  * Read-only. Every GraphQL document goes through ReadOnlyAdmin, which refuses
-    anything containing a `mutation` operation before it reaches the network.
-  * No email is sent, no order is tagged, no refund is issued. The places where
-    those will go in phase 2 are the TODO stubs below. Nothing calls them.
-  * There is no --live flag. Adding one is phase 2 work, with SMTP, tagging and
-    the sending marker built at the same time (EMAIL-AGENT.md section 3).
+MODES
+  default   DRY RUN. Read-only (ReadOnlyAdmin refuses every mutation). Prints
+            what it would do. Nothing is emailed or tagged.
+  --send    Acts, but only if order_config.json has "agent": {"send_enabled":
+            true} and .env has IONOS_SMTP_USER / IONOS_SMTP_PASSWORD.
+            agent.send_to "owner" (default) = REHEARSAL: every email goes to the
+            owner, nothing is tagged. agent.send_to "supplier" = LIVE.
+
+HARD RULES, enforced in code
+  * Never refunds. The write client (TagOnlyAdmin) allows tagsAdd and nothing else.
+  * Tags em-sent only after the SMTP server accepted the email.
+  * A marker file is written before each send. If a run dies mid-send, the next
+    run never resends: it tags em-error and asks the owner.
+  * A failed send is not retried automatically (em-error + owner alert).
+  * One run at a time (lock file). A live --order run still obeys the queue
+    rules (never resends an em-sent order).
 
 USAGE
------
-    python order_agent.py                  # every paid, untagged order
+    python order_agent.py                  # dry run over every open order
     python order_agent.py --order 1006     # one order, whatever its tags
     python order_agent.py --min-stock 2    # treat the last 2 units as unavailable
+    python order_agent.py --send           # act (see MODES)
     python order_agent.py --self-test      # offline checks, no network
 
-Each run writes out/agent/run-<timestamp>.json and .txt (gitignored by
-data/suppliers/*/out/). They hold customer addresses: keep them out of git.
+Each run writes out/agent/run-<timestamp>.json and .txt; markers live in
+out/agent/markers/. All gitignored: they hold customer addresses.
 """
 import argparse
 import csv
@@ -157,14 +166,15 @@ query($id: ID!, $lines: [RefundLineItemInput!]) {
 """
 
 
-def connect():
+def connect(write=False):
     load_env_file(HERE / ".env")
     cid = os.environ.get("SHOPIFY_CLIENT_ID")
     sec = os.environ.get("SHOPIFY_CLIENT_SECRET")
     if not (cid and sec):
         sys.exit("Set SHOPIFY_CLIENT_ID / SHOPIFY_CLIENT_SECRET, or put them in "
                  f"{HERE / '.env'}")
-    return ReadOnlyAdmin(Admin(STORE, mint_token(STORE, cid, sec)))
+    admin = Admin(STORE, mint_token(STORE, cid, sec))
+    return TagOnlyAdmin(admin) if write else ReadOnlyAdmin(admin)
 
 
 def fetch_orders(admin, search):
@@ -483,36 +493,241 @@ def evaluate(order, inventory, min_stock=0, cfg=None):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Phase 2 stubs. NOT CALLED. Dry run has no path to any of them.
+# Phase 2: sending. OFF unless --send AND agent.send_enabled in the config AND
+# IONOS SMTP credentials in .env. Default target is the owner (rehearsal).
 # ─────────────────────────────────────────────────────────────────────────────
 
-def send_supplier_email(email):
-    """TODO(phase 2): send via IONOS SMTP (smtp.ionos.com:465 SSL), From/Cc the
-    owner, To the supplier, with the stable Message-ID from render_email().
+import smtplib  # noqa: E402
+from email.message import EmailMessage  # noqa: E402
+from email.utils import formatdate  # noqa: E402
 
-    Order of operations, EMAIL-AGENT.md section 3:
-      1. write a "sending" marker keyed by order GID; refuse if one exists
-      2. smtplib send; only an accepted send (250) counts
-      3. tag_order(order_id, TAG_SENT). Tag ONLY after SMTP accepts
-      4. on failure: tag_order(order_id, TAG_ERROR), alert owner, no auto retry
-    Credentials from the host's secret store / .env, never from the repo.
+MARKER_DIR = OUT_DIR / "markers"
+LOCK = OUT_DIR / "agent.lock"
+LOCK_STALE_MINUTES = 30
+AGENT_DEFAULTS = {
+    "send_enabled": False,        # master switch; --send alone does nothing
+    "send_to": "owner",           # "owner" = rehearsal, "supplier" = live
+    "smtp_host": "smtp.ionos.com",
+    "smtp_port": 465,             # 465 = implicit TLS; 587 = STARTTLS
+    "smtp_security": "ssl",       # "ssl" | "starttls" | "none" (local tests only)
+}
+
+TAGS_ADD = """
+mutation($id: ID!, $tags: [String!]!) {
+  tagsAdd(id: $id, tags: $tags) { userErrors { field message } }
+}
+"""
+_MUTATION_NAME = re.compile(r"\bmutation\b[^{]*\{\s*(\w+)", re.I)
+
+
+class SendRefused(RuntimeError):
+    pass
+
+
+class TagOnlyAdmin:
+    """Write client that allows exactly one mutation: tagsAdd. Reads still pass
+    through. Anything else (refunds, order edits) is refused before the network."""
+
+    def __init__(self, admin):
+        self._admin = admin
+
+    def query(self, document, variables=None):
+        if _MUTATION.search(document):
+            m = _MUTATION_NAME.search(document)
+            if not m or m.group(1) != "tagsAdd":
+                raise ReadOnlyViolation("order_agent may only run tagsAdd; refused "
+                                        f"{m.group(1) if m else 'an unnamed mutation'}")
+        return self._admin.query(document, variables)
+
+
+def tag_order(wadmin, order_id, tags):
+    r = wadmin.query(TAGS_ADD, {"id": order_id, "tags": list(tags)})["tagsAdd"]
+    if r["userErrors"]:
+        raise ShopifyError(f"tagsAdd {tags}: {r['userErrors']}")
+
+
+class Mailer:
+    def __init__(self, host, port, security, user, password):
+        self.host, self.port, self.security = host, int(port), security
+        self.user, self.password = user, password
+
+    def send(self, msg):
+        """Raises on anything short of the server accepting every recipient."""
+        if self.security == "ssl":
+            smtp = smtplib.SMTP_SSL(self.host, self.port, timeout=60)
+        else:
+            smtp = smtplib.SMTP(self.host, self.port, timeout=60)
+        with smtp:
+            if self.security == "starttls":
+                smtp.starttls()
+            if self.user:
+                smtp.login(self.user, self.password)
+            refused = smtp.send_message(msg)
+        if refused:
+            raise smtplib.SMTPRecipientsRefused(refused)
+
+
+def make_message(sender, to, cc, subject, body, message_id=None):
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = sender, to, subject
+    if cc and cc != to:
+        msg["Cc"] = cc
+    msg["Date"] = formatdate(localtime=True)
+    if message_id:
+        msg["Message-ID"] = message_id
+    msg.set_content(body)
+    return msg
+
+
+def supplier_message(d, owner, rehearsal):
+    e = d["email"]
+    if rehearsal:
+        return make_message(owner, owner, None, "[REHEARSAL - not sent to supplier] "
+                            + e["subject"], e["body"])
+    return make_message(e["from"], e["to"], e["cc"], e["subject"], e["body"],
+                        e["message_id"])
+
+
+def owner_message(d, owner, inv_meta, rehearsal, extra=""):
+    head = {"PARTIAL": f"refund ${d.get('refund', {}).get('total', '?')} owed",
+            "HOLD": "needs you", "ERROR": "needs you"}.get(d["decision"], "")
+    subject = f"[Velvet Tide agent] {d['decision']} {d['order']}: {head}"
+    if rehearsal:
+        subject = "[REHEARSAL] " + subject
+    body = (extra + "\n\n" if extra else "") + (
+        hold_notice(d, inv_meta) if d.get("refund") else "")
+    return make_message(owner, owner, None, subject, body.strip() + "\n")
+
+
+def _marker(order_id, rehearsal):
+    folder = MARKER_DIR / ("rehearsal" if rehearsal else "live")
+    return folder / (order_id.rsplit("/", 1)[-1] + ".json")
+
+
+def _write_marker(path, state, **extra):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"state": state, "at": dt.datetime.now().isoformat(
+        timespec="seconds"), **extra}), encoding="utf-8")
+
+
+def act(d, ctx):
+    """Carry out one decision. Returns a short outcome string for the report.
+
+    Order of operations (EMAIL-AGENT.md section 3): sending marker, then SMTP,
+    then tag only after the server accepted. A marker left in 'sending' means a
+    crash mid-send: never resend, flag em-error for the owner instead.
     """
-    raise NotImplementedError("dry run: SMTP send is phase 2")
+    rehearsal, owner = ctx["rehearsal"], ctx["owner"]
+    mailer, wadmin, inv = ctx["mailer"], ctx["wadmin"], ctx["inv_meta"]
+    marker = _marker(d["id"], rehearsal)
+
+    def tag(*tags):
+        if not rehearsal:
+            tag_order(wadmin, d["id"], tags)
+
+    def alert(text):
+        try:
+            mailer.send(owner_message({"decision": "ERROR", "order": d["order"]},
+                                      owner, inv, rehearsal, text))
+        except Exception as exc:  # the alert path is down too: say so loudly
+            print(f"  !! could not alert the owner: {exc}", file=sys.stderr)
+
+    if marker.exists():
+        prev = json.loads(marker.read_text(encoding="utf-8"))
+        if prev["state"] == "sent":
+            if rehearsal:
+                return "already rehearsed (marker)"
+            # Sent earlier but the tag did not stick: tag only, never resend.
+            tags = [TAG_SENT] + ([TAG_PARTIAL] if prev.get("decision") == "PARTIAL" else [])
+            tag(*tags)
+            return "already sent; re-applied tags " + ",".join(tags)
+        if prev["state"] in ("sending", "failed"):
+            tag(TAG_ERROR)
+            alert(f"{d['order']}: a previous send attempt ended in state "
+                  f"'{prev['state']}' at {prev['at']}. It was NOT resent. Check "
+                  "the Sent folder / ask Elegant Moments, then remove the "
+                  f"em-error tag and the marker {marker.name} to retry.")
+            return f"marker {prev['state']}: tagged {TAG_ERROR}, owner alerted"
+        if prev["state"] == "held" and rehearsal:
+            return "already rehearsed (marker)"
+
+    if d["decision"] in ("SEND", "PARTIAL"):
+        _write_marker(marker, "sending", decision=d["decision"])
+        try:
+            mailer.send(supplier_message(d, owner, rehearsal))
+        except Exception as exc:
+            _write_marker(marker, "failed", decision=d["decision"], error=str(exc)[:300])
+            tag(TAG_ERROR)
+            alert(f"{d['order']}: the supplier email FAILED and was not retried:\n"
+                  f"{exc}\nNothing was sent. Fix the cause, remove the em-error tag "
+                  f"and the marker {marker.name}, and the next run will send it.")
+            return f"SMTP failed: tagged {TAG_ERROR}, owner alerted"
+        _write_marker(marker, "sent", decision=d["decision"])
+        tags = [TAG_SENT] + ([TAG_PARTIAL] if d["decision"] == "PARTIAL" else [])
+        try:
+            tag(*tags)
+        except Exception as exc:
+            alert(f"{d['order']}: sent to the supplier but tagging failed ({exc}). "
+                  "The marker prevents a resend; the next run re-applies the tags.")
+            return "sent; tagging failed (marker blocks resend)"
+        if d["decision"] == "PARTIAL":
+            try:
+                mailer.send(owner_message(d, owner, inv, rehearsal))
+            except Exception as exc:
+                print(f"  !! sent, but the refund notice failed: {exc}", file=sys.stderr)
+                return "sent; refund notice to owner FAILED (see stderr)"
+        where = "owner (rehearsal)" if rehearsal else "supplier"
+        return f"sent to {where}" + ("" if rehearsal else f"; tagged {','.join(tags)}")
+
+    # HOLD: tell the owner first; tag only once the notice went out, so a failed
+    # notice is simply retried on the next run.
+    mailer.send(owner_message(d, owner, inv, rehearsal))
+    if rehearsal:
+        _write_marker(marker, "held")
+    tag(TAG_HOLD)
+    return "owner notified" + ("" if rehearsal else f"; tagged {TAG_HOLD}")
 
 
-def tag_order(order_id, tag):
-    """TODO(phase 2): tagsAdd mutation. Needs a separate, explicit write client.
-    ReadOnlyAdmin will (correctly) refuse it."""
-    raise NotImplementedError("dry run: tagging is phase 2")
+class RunLock:
+    """One agent at a time (design: concurrency 1). A lock older than
+    LOCK_STALE_MINUTES is treated as left behind by a crash."""
+
+    def __enter__(self):
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        if LOCK.exists():
+            age = (dt.datetime.now().timestamp() - LOCK.stat().st_mtime) / 60
+            if age < LOCK_STALE_MINUTES:
+                raise SendRefused(f"another run holds {LOCK} ({age:.0f} min old)")
+            LOCK.unlink()
+        fd = os.open(str(LOCK), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        return self
+
+    def __exit__(self, *exc):
+        LOCK.unlink(missing_ok=True)
 
 
-def notify_owner_hold(decision):
-    """TODO(phase 2): email the owner the notice from hold_notice().
-    HOLD: then tag_order(id, TAG_HOLD).
-    PARTIAL: only after send_supplier_email() succeeded and tagged em-sent, then
-    tag_order(id, TAG_PARTIAL). The agent never refunds. The owner issues
-    refundCreate by hand for the listed units, restock off, notify customer on."""
-    raise NotImplementedError("dry run: owner notification is phase 2")
+def send_context(cfg):
+    """Every gate checked here; any miss refuses before anything is sent."""
+    agent = dict(AGENT_DEFAULTS, **(cfg.get("agent") or {}))
+    if agent["send_enabled"] is not True:
+        raise SendRefused('--send given, but "agent": {"send_enabled": true} is not '
+                          f"set in {CONFIG}")
+    if agent["send_to"] not in ("owner", "supplier"):
+        raise SendRefused(f'agent.send_to must be "owner" or "supplier", not '
+                          f"{agent['send_to']!r}")
+    load_env_file(HERE / ".env")
+    user = os.environ.get("IONOS_SMTP_USER", "")
+    password = os.environ.get("IONOS_SMTP_PASSWORD", "")
+    if agent["smtp_security"] != "none" and not (user and password):
+        raise SendRefused(f"set IONOS_SMTP_USER and IONOS_SMTP_PASSWORD in {HERE / '.env'}")
+    return {
+        "rehearsal": agent["send_to"] != "supplier",
+        "owner": cfg.get("sender_email") or DEFAULT_OWNER,
+        "mailer": Mailer(agent["smtp_host"], agent["smtp_port"],
+                         agent["smtp_security"], user, password),
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -559,7 +774,10 @@ def format_report(run):
     inv = run["inventory"]
     w = []
     w.append("=" * 66)
-    w.append(f"ORDER AGENT. DRY RUN. Nothing sent, tagged or refunded.  {run['ran_at']}")
+    if run.get("dry_run", True):
+        w.append(f"ORDER AGENT. DRY RUN. Nothing sent, tagged or refunded.  {run['ran_at']}")
+    else:
+        w.append(f"ORDER AGENT. {run['mode']}. No refunds, ever.  {run['ran_at']}")
     w.append(f"store {run['store']}   query: {run['query']}   min-stock {run['min_stock']}")
     stale = ("STALE (older than %dh), so the stock check is advisory" % STALE_AFTER_HOURS
              if inv["stale"] else "fresh")
@@ -602,6 +820,8 @@ def format_report(run):
         elif d["decision"] == "HOLD":
             w.append("  WOULD NOTIFY OWNER (not sent), then tag em-hold (not done):")
             w.extend("  " + ln for ln in hold_notice(d, inv).splitlines())
+        if d.get("outcome"):
+            w.append(f"  OUTCOME: {d['outcome']}")
     w.append("")
     c = run["counts"]
     w.append(f"SUMMARY: {c['SEND']} send, {c['PARTIAL']} partial, {c['HOLD']} hold, "
@@ -609,21 +829,44 @@ def format_report(run):
     return "\n".join(w)
 
 
-def load_config():
-    if CONFIG.exists():
-        return json.loads(CONFIG.read_text(encoding="utf-8"))
+def load_config(path=None):
+    path = Path(path) if path else CONFIG
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
     return {}
 
 
 def run(args):
+    cfg = load_config(args.config)
+    ctx = None
+    if args.send:
+        try:
+            ctx = send_context(cfg)
+        except SendRefused as exc:
+            sys.exit(f"refusing to send: {exc}")
+    with (RunLock() if ctx else _NoLock()):
+        return _run(args, cfg, ctx)
+
+
+class _NoLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _run(args, cfg, ctx):
     inventory, inv_meta = load_inventory()
-    admin = connect()
+    live = bool(ctx and not ctx["rehearsal"])
+    admin = connect(write=live)
     if args.order:
         nodes, query = [fetch_order_by_number(admin, args.order)], f"--order {args.order}"
     else:
         query = UNSENT_FILTER
         nodes = [n for n in fetch_orders(admin, UNSENT_FILTER) if not skip_reason(n)]
-    cfg = load_config()
+    if ctx:
+        ctx.update(wadmin=admin, inv_meta=inv_meta)
     decisions = []
     for node in nodes:
         d = evaluate(node, inventory, args.min_stock, cfg)
@@ -637,9 +880,23 @@ def run(args):
                     and cents(money(sr["amount"])) == cents(money(d["refund"]["total"])))
             else:
                 d["suggested_refund_error"] = err
+        if ctx:
+            why = skip_reason(node)
+            if live and why:
+                # --order can point at anything; a live send never overrides the
+                # queue rules (em-sent, high risk, unpaid, cancelled).
+                d["outcome"] = f"not acted on: {why}"
+            else:
+                try:
+                    d["outcome"] = act(d, ctx)
+                except Exception as exc:
+                    d["outcome"] = f"ERROR: {exc}"
         decisions.append(d)
+    mode = ("DRY RUN" if not ctx else
+            "SEND (rehearsal: everything goes to the owner)" if ctx["rehearsal"]
+            else "SEND (LIVE: supplier emails and tags)")
     report = {
-        "dry_run": True, "ran_at": dt.datetime.now().isoformat(timespec="seconds"),
+        "dry_run": not ctx, "mode": mode, "ran_at": dt.datetime.now().isoformat(timespec="seconds"),
         "store": STORE, "query": query, "min_stock": args.min_stock,
         "inventory": inv_meta, "orders": decisions,
         "counts": {k: sum(d["decision"] == k for d in decisions)
@@ -854,15 +1111,124 @@ def self_test():
     check("ReadOnlyAdmin refuses a mutation before the network", guarded)
     check("ORDERS_QUERY and SUGGESTED_REFUND_QUERY are not mutations",
           not _MUTATION.search(ORDERS_QUERY) and not _MUTATION.search(SUGGESTED_REFUND_QUERY))
-    stubs_raise = True
-    for fn, a in ((send_supplier_email, ({},)), (tag_order, ("x", TAG_SENT)),
-                  (notify_owner_hold, ({},))):
+    # 8. Phase 2 sending, with a fake mail server and a fake Shopify. No network.
+    import tempfile
+    global MARKER_DIR
+    saved_markers = MARKER_DIR
+    MARKER_DIR = Path(tempfile.mkdtemp(prefix="agent-markers-"))
+    inv_meta = {"stale": False, "age_days": 0}
+
+    class FakeMailer:
+        def __init__(self, fail=lambda m: False):
+            self.sent, self.fail, self.log = [], fail, None
+
+        def send(self, msg):
+            self.log.append(("mail", msg["To"], msg["Subject"]))
+            if self.fail(msg):
+                raise smtplib.SMTPDataError(554, b"rejected (test)")
+            self.sent.append(msg)
+
+    class FakeShopify:
+        def __init__(self, log):
+            self.log = log
+
+        def query(self, doc, variables=None):
+            self.log.append(("tag",) + tuple(variables["tags"]))
+            return {"tagsAdd": {"userErrors": []}}
+
+    def ctx_for(rehearsal, mailer=None):
+        log = []
+        mailer = mailer or FakeMailer()
+        mailer.log = log
+        return {"rehearsal": rehearsal, "owner": "owner@example.test", "mailer": mailer,
+                "wadmin": TagOnlyAdmin(FakeShopify(log)), "inv_meta": inv_meta}, log
+
+    send_d = evaluate(_fake_order("#P1", [_fake_line("2990BP", 1, "29.95", style="2990")]),
+                      inv, 0, cfg)
+    c, log = ctx_for(False)
+    out = act(send_d, c)
+    check("live SEND: supplier email first, then tag em-sent",
+          [x[0] for x in log] == ["mail", "tag"] and log[0][1] == SUPPLIER_TO
+          and log[1] == ("tag", TAG_SENT), log)
+    check("live SEND keeps the stable Message-ID",
+          c["mailer"].sent[0]["Message-ID"] == send_d["email"]["message_id"])
+    c, log = ctx_for(False)
+    out = act(send_d, c)
+    check("re-run on a sent marker re-tags and never resends",
+          [x[0] for x in log] == ["tag"] and "already sent" in out, log)
+
+    part_d = evaluate(_fake_order("#P2", [
+        _fake_line("L2316XP", 3, "30.00", style="L2316X"),
+        _fake_line("2990BP", 1, "29.95", style="2990")]), inv, 0, cfg)
+    c, log = ctx_for(False)
+    act(part_d, c)
+    check("live PARTIAL: supplier email, tags em-sent+em-partial, then refund notice",
+          [x[0] for x in log] == ["mail", "tag", "mail"]
+          and log[1] == ("tag", TAG_SENT, TAG_PARTIAL)
+          and log[2][1] == "owner@example.test" and "refund $60.00" in log[2][2], log)
+
+    fail_d = evaluate(_fake_order("#P3", [_fake_line("2990BP", 1, "29.95", style="2990")]),
+                      inv, 0, cfg)
+    c, log = ctx_for(False, FakeMailer(fail=lambda m: m["To"] == SUPPLIER_TO))
+    out = act(fail_d, c)
+    check("SMTP failure: tagged em-error only, owner alerted, never em-sent",
+          ("tag", TAG_ERROR) in log and not any(x[:2] == ("tag", TAG_SENT) for x in log)
+          and any(x[0] == "mail" and x[1] == "owner@example.test" for x in log), log)
+    c, log = ctx_for(False)
+    out = act(fail_d, c)
+    check("after a failed send the next run does not retry on its own",
+          not any(x[0] == "mail" and x[1] == SUPPLIER_TO for x in log)
+          and ("tag", TAG_ERROR) in log, log)
+
+    reh_d = evaluate(_fake_order("#P4", [_fake_line("2990BP", 1, "29.95", style="2990")]),
+                     inv, 0, cfg)
+    c, log = ctx_for(True)
+    act(reh_d, c)
+    check("rehearsal: supplier email goes to the owner, marked, and nothing is tagged",
+          len(log) == 1 and log[0][1] == "owner@example.test"
+          and log[0][2].startswith("[REHEARSAL"), log)
+    c, log = ctx_for(True)
+    out = act(reh_d, c)
+    check("rehearsal does not repeat an order it already rehearsed", not log, log)
+
+    hold_d = evaluate(_fake_order("#P5", [_fake_line("NOPE", 1, "25.00", style="NOPE")]),
+                      inv, 0, cfg)
+    c, log = ctx_for(False)
+    act(hold_d, c)
+    check("live HOLD: owner notice, then em-hold",
+          [x[0] for x in log] == ["mail", "tag"] and log[1] == ("tag", TAG_HOLD), log)
+    hold2 = evaluate(_fake_order("#P6", [_fake_line("NOPE", 1, "25.00", style="NOPE")]),
+                     inv, 0, cfg)
+    c, log = ctx_for(False, FakeMailer(fail=lambda m: True))
+    try:
+        act(hold2, c)
+        raised = False
+    except smtplib.SMTPException:
+        raised = True
+    check("HOLD notice failure leaves the order untagged for the next run",
+          raised and not any(x[0] == "tag" for x in log), log)
+
+    class Raw:
+        def query(self, *a, **k):
+            return {"tagsAdd": {"userErrors": []}}
+    refused = 0
+    for doc in ('mutation { refundCreate(input: {}) { refund { id } } }',
+                'mutation($i: OrderInput!) { orderUpdate(input: $i) { order { id } } }'):
         try:
-            fn(*a)
-            stubs_raise = False
-        except NotImplementedError:
-            pass
-    check("phase-2 stubs raise rather than act", stubs_raise)
+            TagOnlyAdmin(Raw()).query(doc)
+        except ReadOnlyViolation:
+            refused += 1
+    check("write client refuses refundCreate and orderUpdate", refused == 2)
+    check("write client allows tagsAdd", TagOnlyAdmin(Raw()).query(TAGS_ADD, {}) is not None)
+    for bad, why in (({}, "send_enabled"),
+                     ({"agent": {"send_enabled": True, "send_to": "everyone"}}, "send_to")):
+        try:
+            send_context(bad)
+            ok = False
+        except SendRefused as exc:
+            ok = why in str(exc)
+        check(f"--send refused without a valid {why}", ok)
+    MARKER_DIR = saved_markers
 
     print(f"\n{sum(results)}/{len(results)} passed")
     return 0 if all(results) else 1
@@ -874,6 +1240,12 @@ def main():
                     help="evaluate one order (e.g. 1006) regardless of its tags")
     ap.add_argument("--min-stock", type=int, default=0, metavar="N",
                     help="safety margin: treat the last N units as unavailable")
+    ap.add_argument("--send", action="store_true",
+                    help="act on decisions. Needs agent.send_enabled in the config "
+                         "and IONOS_SMTP_USER/PASSWORD; agent.send_to defaults to "
+                         "the owner (rehearsal)")
+    ap.add_argument("--config", metavar="PATH",
+                    help=f"config file (default {CONFIG})")
     ap.add_argument("--self-test", action="store_true",
                     help="offline checks with fabricated orders, no network")
     args = ap.parse_args()

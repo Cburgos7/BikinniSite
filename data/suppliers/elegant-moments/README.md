@@ -245,9 +245,28 @@ orders not yet tagged `em-sent` / `em-hold` / `em-error`, checks every line agai
 - **HOLD**: nothing goes to the supplier. Used for data problems (unknown SKU, bad
   style data, missing address) and when nothing at all is in stock.
 
-**Dry run is the only mode.** Every GraphQL call goes through a read-only wrapper that
-refuses mutations. Nothing is emailed, tagged or refunded. SMTP, tagging and owner
-notification are `NotImplementedError` stubs for phase 2.
+**Dry run is the default.** Every GraphQL call goes through a read-only wrapper that
+refuses mutations. Nothing is emailed, tagged or refunded.
+
+**Sending (`--send`) is off until you switch it on.** Three things must all be true:
+
+1. `flow/order_config.json` (gitignored) has
+   `"agent": {"send_enabled": true, "send_to": "owner"}`.
+2. `.env` has `IONOS_SMTP_USER=chris.velvettide@premierle.com` and
+   `IONOS_SMTP_PASSWORD=...` (the mailbox password; `.env` is gitignored).
+3. You run `python order_agent.py --send`.
+
+`send_to: "owner"` is a **rehearsal**: the supplier email and the refund notice come
+to your own inbox marked `[REHEARSAL]`, and no order is tagged. When those look right
+for a few real orders, turn Shopify Flow off and set `send_to: "supplier"` to go live.
+Live mode emails `dropship@elegantmomentslingerie.com` (Cc you), then tags `em-sent`
+(plus `em-partial` when items were short). It never refunds: you do that in Shopify.
+
+Safety: em-sent is tagged only after IONOS accepts the email; a marker in
+`out/agent/markers/` stops a resend if a run dies mid-send (the order gets `em-error`
+and you get an email); failed sends are never retried on their own; one run at a time.
+SMTP defaults: `smtp.ionos.com`, port 465, SSL (override with `smtp_host`,
+`smtp_port`, `smtp_security` under `agent`).
 
 ```bash
 python order_agent.py                 # every paid, untagged order
