@@ -410,8 +410,9 @@ warehouse as the return address, so a "return to sender" ships your goods to a
 company with no agreement to credit you. That is a commercial conversation, not
 an engineering one, and it blocks the refund policy.
 
-**Out-of-stock handling is manual.** They email and wait for your reply. The
-email above tells them to hold the whole order rather than part-ship, because
-part-shipping means paying the $3.50 fee twice. The FTC Mail Order Rule gives you
+**Out-of-stock handling: ship the rest, refund the missing items** (owner
+decision 2026-12-10). The email above tells them to ship what they have and
+never back-order or send the missing items later — a second shipment would mean
+paying the $3.50 fee twice. We refund the customer for what did not ship. The FTC Mail Order Rule gives you
 30 days to ship or you must offer a refund — so do not let an out-of-stock reply
 sit.

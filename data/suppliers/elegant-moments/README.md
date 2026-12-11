@@ -239,8 +239,11 @@ orders not yet tagged `em-sent` / `em-hold` / `em-error`, checks every line agai
 - **SEND**: prints the exact supplier email (From, To, Cc, Subject and body). The body
   is rendered through `flow/render_order.py`'s line builder and the same
   `supplier-order-email.liquid` template.
-- **HOLD**: lists the lines that are short, discontinued, unknown, or have bad style
-  data, and the refund owed for the short units.
+- **PARTIAL** (some lines short or discontinued): sends the supplier only what is in
+  stock, at the available quantity, and lists the refund owed for the rest. Policy
+  decided 2026-12-10: ship the rest, refund the missing items, never back-order.
+- **HOLD**: nothing goes to the supplier. Used for data problems (unknown SKU, bad
+  style data, missing address) and when nothing at all is in stock.
 
 **Dry run is the only mode.** Every GraphQL call goes through a read-only wrapper that
 refuses mutations. Nothing is emailed, tagged or refunded. SMTP, tagging and owner

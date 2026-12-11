@@ -138,10 +138,11 @@ with `@idempotent` and restock **off** (07-RESEARCH Pitfall 6).
 - Every send also carries the order number and a stable `Message-ID`, so the weekly card
   reconciliation can spot any duplicate that does get through.
 
-**Policy change to flag:** 07-RESEARCH recommended "ship available, refund unavailable" as the
-standing rule. The owner's new rule is **hold the whole order** on any OOS line. Holding is safer,
-and it avoids paying the $3.50 fee twice on a split order. It does put a human in the loop on every
-partial order, and the FTC clock applies (30-day ship, 7-working-day refund).
+**Decided 2026-12-10: ship the rest, refund the missing items.** On a stock shortage the agent
+sends the supplier only what is in stock (decision PARTIAL) and tells the owner the refund owed for
+the rest. The supplier email says never to back-order or send missing items later, so there is one
+shipment and one $3.50 fee. Data problems (unknown SKU, style mismatch, missing address) and orders
+where nothing is in stock still HOLD the whole order for the owner. The agent never refunds itself.
 
 ## 4. Is an LLM needed?
 
@@ -218,9 +219,8 @@ public repo.
    regenerates. This is the deciding question for whether the stock check is real or advisory.
 2. **When stock data is stale, should the agent still send** (EM is the final check anyway) **or hold
    everything for a manual look?**
-3. **Partial OOS: hold the whole order** (the new request) **or ship the available items and refund
-   the rest** (07-RESEARCH default)? Either way, should the agent ever issue refunds itself, or always
-   only notify?
+3. ~~Partial OOS: hold or ship the rest?~~ **Decided 2026-12-10: ship the rest, refund the missing
+   items.** Refunds stay manual (agent notifies only).
 4. **Safety buffer:** treat `QTY_AVAILABLE` ≤ N as out of stock? N = 0 is the default; 2 would absorb
    snapshot lag.
 5. **Hosting:** is an AWS account acceptable, or should it stay on the PC? Is the PC on during business

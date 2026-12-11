@@ -72,6 +72,7 @@ Next: Supply real integration credentials, run `06-HUMAN-CHECKPOINT.md`, deploy 
 | 2026-06-14 | faq.js standalone ES module, no import from pdp.js | 05-06 | Avoid coupling between page sections |
 | 2026-08-24 | No customer accounts — guest checkout only | 260824-wq7 | Owner is a drop-ship middleman: order in, forward to Elegant Moments, pay the affiliate on referral. Accounts add nothing. Order tracking rides the confirmation email's status link. |
 | 2026-08-24 | Wishlist removed rather than built | 260824-wq7 | Never implemented — markup with no JS behind it. If rebuilt, use localStorage so it works without an account. |
+| 2026-12-10 | Out of stock: ship the rest, refund the missing items | 261210-oag | Owner decision. Agent sends only in-stock units; supplier told never to back-order (one shipment, one $3.50 fee). Data problems and all-out-of-stock orders still hold for the owner. |
 
 ## Accumulated Context
 

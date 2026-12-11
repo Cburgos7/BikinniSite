@@ -94,3 +94,13 @@ Finding: Shopify Flow tagged both orders `em-sent` within seconds of creation
 they were evaluated with `--order`. **Before the agent goes live the Flow
 "Send internal email" workflow must be turned off**, or Flow and the agent will
 both claim every order.
+
+## Policy change: ship the rest (2026-12-10)
+
+Owner chose "ship what's in stock, refund the rest". Added decision **PARTIAL**:
+supplier email carries in-stock lines at the available quantity; owner notice
+lists the refund for the missing units; tag plan `em-sent` + `em-partial`.
+HOLD remains for data problems and all-out-of-stock orders. Supplier template
+wording changed to "ship the rest now ... do not back-order". Self-test 31/31.
+Re-run on #1009: PARTIAL — 4445R-M ×1 and 1791 ×4 to the supplier, refund
+$26.96 for 1 unit of 1791 (matches Shopify `suggestedRefund`).

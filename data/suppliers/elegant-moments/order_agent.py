@@ -62,6 +62,13 @@ DEFAULT_OWNER = "chris.velvettide@premierle.com"
 SUPPLIER_VENDOR = "Elegant Moments"
 STALE_AFTER_HOURS = 48
 TAG_SENT, TAG_HOLD, TAG_ERROR = "em-sent", "em-hold", "em-error"
+# A partial order is ALSO tagged em-sent (it went to the supplier); em-partial
+# marks it for the owner's refund of the missing units.
+TAG_PARTIAL = "em-partial"
+# Out-of-stock policy (owner decision 2026-12-10): ship what is in stock, refund
+# the rest. Only these codes are stock shortages; every other problem is a data
+# problem and holds the whole order for the owner.
+STOCK_CODES = ("SHORT", "DISCONTINUED")
 CENT = Decimal("0.01")
 
 
@@ -388,14 +395,15 @@ def render_email(order, lines, cfg):
     """
     items = []
     for li, res in lines:
-        if res["status"] == "REMOVED":
+        qty = res.get("ship_qty", res["qty"])
+        if res["status"] == "REMOVED" or qty <= 0:
             continue
         v = li.get("variant") or {}
         variant = {"title": v.get("title") or "",
                    "selectedOptions": v.get("selectedOptions") or [],
                    "product": {"title": (li.get("product") or {}).get("title")
                                or li.get("name") or ""}}
-        items.append(line_item(res["sku"], res["qty"], variant, res["style"]))
+        items.append(line_item(res["sku"], qty, variant, res["style"]))
     # A real address replaces every placeholder. A null field becomes "" so the
     # template's own defaults apply (PHONE ... not provided). Placeholders only
     # survive when there is no address at all, and that order is a HOLD anyway.
@@ -432,8 +440,25 @@ def evaluate(order, inventory, min_stock=0, cfg=None):
         order_problems.append("NO_ADDRESS: shipping address missing or incomplete "
                               "(check the app's protected-customer-data access)")
 
-    bad = [r for r in live if r["status"] != "OK"]
-    decision = "HOLD" if (bad or order_problems) else "SEND"
+    def data_problem(r):
+        codes = [p.split(":", 1)[0] for p in r["problems"]]
+        return any(c not in STOCK_CODES + ("NOTE",) for c in codes)
+
+    for r in lines:
+        r["ship_qty"] = 0 if r["status"] == "REMOVED" else max(0, r["qty"] - r["short_qty"])
+    data_bad = [r for r in live if data_problem(r)]
+    short = [r for r in live if r["short_qty"]]
+    shippable = [r for r in live if r["ship_qty"]]
+    if order_problems or data_bad:
+        decision = "HOLD"        # owner looks at it; nothing goes to the supplier
+    elif not short:
+        decision = "SEND"
+    elif shippable:
+        decision = "PARTIAL"     # send what is in stock, refund the rest
+    else:
+        decision = "HOLD"
+        order_problems.append("NOTHING_IN_STOCK: no line can ship; refund or "
+                              "cancel the whole order")
     out = {
         "order": order["name"], "id": order["id"], "created": order.get("createdAt"),
         "test": order.get("test"), "tags": order.get("tags") or [],
@@ -446,9 +471,9 @@ def evaluate(order, inventory, min_stock=0, cfg=None):
         "shipping_charged": str(_amount(order, "totalShippingPriceSet")),
         "lines": lines,
     }
-    if decision == "SEND":
+    if decision in ("SEND", "PARTIAL"):
         out["email"] = render_email(order, pairs, cfg)
-    else:
+    if decision != "SEND":
         out["refund"] = refund_for(lines, order.get("taxesIncluded"))
         out["refund_full_order"] = out["order_total"]
     for r in lines:  # strip the Decimal working fields before JSON
@@ -482,9 +507,11 @@ def tag_order(order_id, tag):
 
 
 def notify_owner_hold(decision):
-    """TODO(phase 2): email the owner the HOLD notice (text from hold_notice()),
-    then tag_order(id, TAG_HOLD). The agent never refunds. The owner issues
-    refundCreate by hand, restock off."""
+    """TODO(phase 2): email the owner the notice from hold_notice().
+    HOLD: then tag_order(id, TAG_HOLD).
+    PARTIAL: only after send_supplier_email() succeeded and tagged em-sent, then
+    tag_order(id, TAG_PARTIAL). The agent never refunds. The owner issues
+    refundCreate by hand for the listed units, restock off, notify customer on."""
     raise NotImplementedError("dry run: owner notification is phase 2")
 
 
@@ -493,11 +520,15 @@ def notify_owner_hold(decision):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def hold_notice(d, inv_meta):
-    lines = [f"HOLD {d['order']}: not sent to Elegant Moments."]
+    if d["decision"] == "PARTIAL":
+        lines = [f"PARTIAL {d['order']}: in-stock items sent to Elegant Moments. "
+                 "Refund the customer for the items below."]
+    else:
+        lines = [f"HOLD {d['order']}: not sent to Elegant Moments."]
     for p in d["order_problems"]:
         lines.append(f"  ! {p}")
     for r in d["lines"]:
-        if r["status"] in ("OK", "REMOVED"):
+        if r["status"] in ("OK", "REMOVED") and not r["short_qty"]:
             continue
         extra = f", replenish {r['replenish_date']}" if r.get("replenish_date") else ""
         refund = f"  refund ${r['refund']}" if r.get("refund") else ""
@@ -510,7 +541,8 @@ def hold_notice(d, inv_meta):
                 else f"tax ${rf['tax']} pro-rated from the line tax")
     lines.append(f"  Refund for short items: ${rf['total']} "
                  f"(goods ${rf['subtotal']}, {tax_note}, shipping $0.00)")
-    lines.append(f"  Refund if the whole order is cancelled: ${d['refund_full_order']}")
+    if d["decision"] == "HOLD":
+        lines.append(f"  Refund if the whole order is cancelled: ${d['refund_full_order']}")
     if d.get("suggested_refund"):
         s = d["suggested_refund"]
         lines.append(f"  Shopify suggestedRefund cross-check: ${s['amount']} "
@@ -551,7 +583,7 @@ def format_report(run):
             for p in r["problems"]:
                 w.append(f"        {p}")
         w.append(f"  DECISION: {d['decision']}")
-        if d["decision"] == "SEND":
+        if d["decision"] in ("SEND", "PARTIAL"):
             e = d["email"]
             w.append("  WOULD SEND (not sent):")
             w.append("  " + "-" * 62)
@@ -564,13 +596,16 @@ def format_report(run):
             w.extend(e["body"].splitlines())
             w.append("  " + "-" * 62)
             w.append(f"  then, after SMTP accepts: tagsAdd {TAG_SENT} (not done)")
-        else:
+        if d["decision"] == "PARTIAL":
+            w.append(f"  WOULD NOTIFY OWNER (not sent), then tag {TAG_PARTIAL} (not done):")
+            w.extend("  " + ln for ln in hold_notice(d, inv).splitlines())
+        elif d["decision"] == "HOLD":
             w.append("  WOULD NOTIFY OWNER (not sent), then tag em-hold (not done):")
             w.extend("  " + ln for ln in hold_notice(d, inv).splitlines())
     w.append("")
     c = run["counts"]
-    w.append(f"SUMMARY: {c['SEND']} send, {c['HOLD']} hold, of {len(run['orders'])} "
-             f"order(s) evaluated")
+    w.append(f"SUMMARY: {c['SEND']} send, {c['PARTIAL']} partial, {c['HOLD']} hold, "
+             f"of {len(run['orders'])} order(s) evaluated")
     return "\n".join(w)
 
 
@@ -592,7 +627,7 @@ def run(args):
     decisions = []
     for node in nodes:
         d = evaluate(node, inventory, args.min_stock, cfg)
-        if d["decision"] == "HOLD":
+        if d["decision"] in ("HOLD", "PARTIAL"):
             short = [r for r in d["lines"] if r["short_qty"]]
             sr, err = suggested_refund(admin, node["id"], short)
             if sr:
@@ -608,7 +643,7 @@ def run(args):
         "store": STORE, "query": query, "min_stock": args.min_stock,
         "inventory": inv_meta, "orders": decisions,
         "counts": {k: sum(d["decision"] == k for d in decisions)
-                   for k in ("SEND", "HOLD")},
+                   for k in ("SEND", "PARTIAL", "HOLD")},
     }
     text = format_report(report)
     print(text)
@@ -707,27 +742,47 @@ def self_test():
           "Dropship account: TEST-ACCT" in body and "DO NOT SHIP" not in body)
     check("no refund block on SEND", "refund" not in d)
 
-    # 2. HOLD: short qty, refund for the short units only.
+    # 2. PARTIAL: short qty ships what exists, refunds the rest (policy 2026-12-10).
     d = evaluate(_fake_order("#T2", [
         _fake_line("L2316XP", 3, "30.00", style="L2316X"),
         _fake_line("2990BP", 1, "29.95", style="2990"),
     ], total="119.95"), inv, 0, cfg)
     short = d["lines"][0]
-    check("HOLD when ordered qty exceeds QTY_AVAILABLE", d["decision"] == "HOLD")
+    body = d.get("email", {}).get("body", "")
+    check("PARTIAL when ordered qty exceeds QTY_AVAILABLE", d["decision"] == "PARTIAL",
+          d["decision"])
     check("short qty = ordered - available", short["status"] == "SHORT"
-          and short["short_qty"] == 2, f"{short['status']} {short['short_qty']}")
-    check("in-stock line on a held order is not refunded",
+          and short["short_qty"] == 2 and short["ship_qty"] == 1,
+          f"{short['status']} {short['short_qty']} {short.get('ship_qty')}")
+    check("supplier email carries the available qty, not the ordered qty",
+          "STYLE ....... L2316X\n" in body
+          and body.count("QTY ......... 1") == 2 and "QTY ......... 3" not in body, body[:0])
+    check("refund covers only the short units ($60.00, in-stock line untouched)",
           d["lines"][1]["short_qty"] == 0 and d["refund"]["subtotal"] == "60.00",
           d["refund"])
-    check("no supplier email on HOLD", "email" not in d)
 
     # 3. Discontinued: the whole line is short even with stock on hand.
     d = evaluate(_fake_order("#T3", [_fake_line("OLD1", 2, "20.00", style="OLD1")]),
                  inv, 0, cfg)
-    check("HOLD on DISCONTINUED=Yes despite QTY_AVAILABLE 99",
+    check("HOLD when nothing can ship (DISCONTINUED despite QTY_AVAILABLE 99)",
           d["decision"] == "HOLD" and d["lines"][0]["status"] == "DISCONTINUED"
-          and d["lines"][0]["short_qty"] == 2 and d["refund"]["total"] == "40.00",
-          d["lines"][0])
+          and d["lines"][0]["short_qty"] == 2 and d["refund"]["total"] == "40.00"
+          and any(p.startswith("NOTHING_IN_STOCK") for p in d["order_problems"])
+          and "email" not in d, d["lines"][0])
+    d = evaluate(_fake_order("#T3b", [
+        _fake_line("OLD1", 1, "20.00", style="OLD1"),
+        _fake_line("2990BP", 1, "29.95", style="2990"),
+    ]), inv, 0, cfg)
+    body = d.get("email", {}).get("body", "")
+    check("PARTIAL drops a discontinued line from the supplier email",
+          d["decision"] == "PARTIAL" and "STYLE ....... OLD1" not in body
+          and "STYLE ....... 2990" in body and d["refund"]["total"] == "20.00", d["decision"])
+    d = evaluate(_fake_order("#T3c", [
+        _fake_line("L2316XP", 3, "30.00", style="L2316X"),
+        _fake_line("2990BP", 1, "29.95", style=""),
+    ]), inv, 0, cfg)
+    check("a data problem on any line holds the whole order, even with a shortage",
+          d["decision"] == "HOLD" and "email" not in d, d["decision"])
 
     # 4. Unknown SKU: not confirmed, never guessed.
     d = evaluate(_fake_order("#T4", [_fake_line("NOPE-M", 1, "25.00", style="NOPE")]),
