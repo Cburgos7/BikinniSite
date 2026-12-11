@@ -78,3 +78,19 @@ order #1006 not found. The app's read_orders scope only sees orders from the las
 - Decide a policy for the stale feed (owner Q2), the default for `--min-stock` (Q4), and partial
   orders (Q3).
 - Automate the stock feed.
+
+## Live test (2026-12-10)
+
+Two test orders created via Admin API `orderCreate` (`test: true`, bogus
+gateway, no receipts, `inventoryBehaviour: BYPASS`, tagged `agent-test`):
+
+| Order | Lines | Agent decision | Check |
+|---|---|---|---|
+| #1008 | 4445R-M ×1 | **SEND** — supplier email rendered: STYLE 4445 / Red / M / qty 1, ship-to correct | ✓ |
+| #1009 | 4445R-M ×1, 1791 ×5, 10% code AGENTTEST10 | **HOLD** — 1791 short 1 (4 available, replenish 10/15/26); refund $26.96 | ✓ matches Shopify `suggestedRefund` $26.96 |
+
+Finding: Shopify Flow tagged both orders `em-sent` within seconds of creation
+(and emailed the owner's inbox), so the agent's default query skipped them;
+they were evaluated with `--order`. **Before the agent goes live the Flow
+"Send internal email" workflow must be turned off**, or Flow and the agent will
+both claim every order.
