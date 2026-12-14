@@ -268,6 +268,14 @@ and you get an email); failed sends are never retried on their own; one run at a
 SMTP defaults: `smtp.ionos.com`, port 465, SSL (override with `smtp_host`,
 `smtp_port`, `smtp_security` under `agent`).
 
+**Timer.** Windows Task Scheduler runs `run_agent.ps1` every 15 minutes as the task
+"VelvetTide Order Agent" (only while you are logged in to this PC). It calls
+`order_agent.py --scheduled`, which sends only when `send_enabled` is true and is a
+dry run otherwise, so turning sending on or off never needs a change to the task.
+Output goes to `out/agent/scheduler.log`; a report file is written only when there
+were orders, and reports older than 30 days are deleted. Pause it with
+`Disable-ScheduledTask -TaskName "VelvetTide Order Agent"`.
+
 ```bash
 python order_agent.py                 # every paid, untagged order
 python order_agent.py --order 1006    # one order, whatever its tags

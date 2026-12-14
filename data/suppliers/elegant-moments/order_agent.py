@@ -836,9 +836,28 @@ def load_config(path=None):
     return {}
 
 
+REPORT_KEEP_DAYS = 30
+
+
+def prune_reports(keep_days=REPORT_KEEP_DAYS):
+    cutoff = dt.datetime.now().timestamp() - keep_days * 86400
+    for f in OUT_DIR.glob("run-*.*"):
+        if f.stat().st_mtime < cutoff:
+            f.unlink()
+
+
 def run(args):
     cfg = load_config(args.config)
     ctx = None
+    if args.scheduled:
+        # The timer always runs --scheduled. It sends only when the config switch
+        # is on; otherwise it is a dry run. Flipping the switch needs no change
+        # to the Windows task.
+        agent = dict(AGENT_DEFAULTS, **(cfg.get("agent") or {}))
+        args.send = agent["send_enabled"] is True
+        if args.order:
+            sys.exit("--scheduled works on the queue; do not combine it with --order")
+        prune_reports()
     if args.send:
         try:
             ctx = send_context(cfg)
@@ -904,6 +923,8 @@ def _run(args, cfg, ctx):
     }
     text = format_report(report)
     print(text)
+    if args.scheduled and not decisions:
+        return 0   # empty queue: no report file every 15 minutes
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     stem = OUT_DIR / ("run-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     stem.with_suffix(".json").write_text(json.dumps(report, indent=1), encoding="utf-8")
@@ -1235,7 +1256,7 @@ def self_test():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="EM order agent: DRY RUN only.")
+    ap = argparse.ArgumentParser(description="EM order agent (dry run unless --send).")
     ap.add_argument("--order", metavar="N",
                     help="evaluate one order (e.g. 1006) regardless of its tags")
     ap.add_argument("--min-stock", type=int, default=0, metavar="N",
@@ -1244,6 +1265,10 @@ def main():
                     help="act on decisions. Needs agent.send_enabled in the config "
                          "and IONOS_SMTP_USER/PASSWORD; agent.send_to defaults to "
                          "the owner (rehearsal)")
+    ap.add_argument("--scheduled", action="store_true",
+                    help="for the timer: sends if agent.send_enabled is true in the "
+                         "config, otherwise a dry run; writes a report only when "
+                         "there were orders; prunes reports older than 30 days")
     ap.add_argument("--config", metavar="PATH",
                     help=f"config file (default {CONFIG})")
     ap.add_argument("--self-test", action="store_true",

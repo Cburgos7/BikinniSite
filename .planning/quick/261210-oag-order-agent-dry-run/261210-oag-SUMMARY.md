@@ -117,3 +117,13 @@ Local SMTP catcher run on #1009 (rehearsal): two emails to the owner (supplier
 order with 4445 ×1 + 1791 ×4, refund notice $26.96); second run did not repeat.
 Live mode with `--order 1009` refused to act (already em-sent). Not yet run
 against real IONOS: needs the mailbox password.
+
+## Real tagging + timer (2026-12-14)
+
+- Real `tagsAdd` through the agent's TagOnlyAdmin on test order #1009: tag
+  appeared; the client refused `tagsRemove`; cleanup removed the test tag.
+- `--scheduled` mode: sends only if `agent.send_enabled`, otherwise dry run;
+  no report file on an empty queue; prunes reports > 30 days.
+- Windows task "VelvetTide Order Agent" runs `run_agent.ps1` every 15 min
+  (logged-on user only). First run: exit 0, dry run, 0 orders (Flow still
+  tags every paid order em-sent).
