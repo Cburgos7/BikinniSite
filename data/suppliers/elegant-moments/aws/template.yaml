@@ -1,0 +1,231 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Velvet Tide drop-ship order agent. Runs order_agent.py every 15 minutes in
+  Lambda; data, markers and reports in a private S3 bucket; secrets in SSM
+  Parameter Store under /velvettide/order-agent/; email alerts via SNS.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Address that gets "the agent failed / stopped running" alerts.
+  CodeKey:
+    Type: String
+    Default: ""
+    Description: >-
+      S3 key of the Lambda zip in the data bucket (code/order-agent-<hash>.zip).
+      Leave empty on the first deploy: only the bucket and alert topic are
+      created, so the code can be uploaded to the bucket.
+  ScheduleState:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+
+Conditions:
+  HasCode: !Not [!Equals [!Ref CodeKey, ""]]
+
+Resources:
+  DataBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub velvettide-order-agent-${AWS::AccountId}
+      VersioningConfiguration: { Status: Enabled }
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-reports          # reports hold customer addresses
+            Status: Enabled
+            Prefix: reports/
+            ExpirationInDays: 30
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+
+  DataBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DataBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt DataBucket.Arn
+              - !Sub "${DataBucket.Arn}/*"
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: velvettide-order-agent-alerts
+      DisplayName: Velvet Tide order agent
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/velvettide-order-agent
+      RetentionInDays: 30                 # logs hold customer addresses
+
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: order-agent
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${LogGroup.Arn}"
+              - Effect: Allow
+                Action: [s3:GetObject]
+                Resource:
+                  - !Sub "${DataBucket.Arn}/inventory/*"
+                  - !Sub "${DataBucket.Arn}/config/*"
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource:
+                  - !Sub "${DataBucket.Arn}/markers/*"
+                  - !Sub "${DataBucket.Arn}/state/*"
+              - Effect: Allow
+                Action: [s3:PutObject]
+                Resource: !Sub "${DataBucket.Arn}/reports/*"
+              - Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !GetAtt DataBucket.Arn
+              - Effect: Allow
+                Action: [ssm:GetParametersByPath]
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/velvettide/order-agent*"
+
+  Function:
+    Type: AWS::Lambda::Function
+    Condition: HasCode
+    Properties:
+      FunctionName: velvettide-order-agent
+      Description: Forwards paid Shopify orders to Elegant Moments (order_agent.py)
+      Runtime: python3.12
+      Handler: lambda_handler.handler
+      Code: { S3Bucket: !Ref DataBucket, S3Key: !Ref CodeKey }
+      Role: !GetAtt FunctionRole.Arn
+      Timeout: 300        # far below the 15 min schedule, so runs cannot overlap
+      MemorySize: 256
+      LoggingConfig: { LogGroup: !Ref LogGroup }
+      Environment:
+        Variables:
+          DATA_BUCKET: !Ref DataBucket
+          PARAM_PATH: /velvettide/order-agent/
+          PYTHONIOENCODING: utf-8
+          TZ: America/Chicago
+
+  FunctionInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Function
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0           # never re-run a failed send automatically
+      MaximumEventAgeInSeconds: 600
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: invoke
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt Function.Arn
+
+  Schedule:
+    Type: AWS::Scheduler::Schedule
+    Condition: HasCode
+    Properties:
+      Name: velvettide-order-agent-every-15-min
+      ScheduleExpression: rate(15 minutes)
+      State: !Ref ScheduleState
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: !GetAtt Function.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: "{}"
+        RetryPolicy: { MaximumRetryAttempts: 0, MaximumEventAgeInSeconds: 600 }
+
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasCode
+    Properties:
+      AlarmName: velvettide-order-agent-failed
+      AlarmDescription: >-
+        The order agent run failed. Check the log group
+        /aws/lambda/velvettide-order-agent.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref Function }]
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  NotRunningAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasCode
+    Properties:
+      AlarmName: velvettide-order-agent-not-running
+      AlarmDescription: The order agent has not run for an hour.
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: !Ref Function }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+Outputs:
+  DataBucket: { Value: !Ref DataBucket }
+  AlertTopic: { Value: !Ref AlertTopic }
+  FunctionName:
+    Condition: HasCode
+    Value: !Ref Function
