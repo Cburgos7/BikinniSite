@@ -118,6 +118,23 @@ CATALOGUES = OrderedDict([
         "out": OUT / "hosiery",
         "follows": ["2026", "vivace", "holiday"],
     }),
+    ("2027", {
+        # Successor to the 2026 Collection, same layout. 379 of its 460 styles
+        # are 2026 carry-overs already live, so `follows` leaves those to the
+        # 2026 build and this one only adds the new styles.
+        "workbook": "2027_Collection_Descriptions.xlsx",
+        "sheets": OrderedDict([
+            ("Lingerie", "Lingerie"),
+            ("Leather", "Leather"),
+            ("Vinyl", "Vinyl"),
+            ("Costumes", "Costumes"),
+            ("Hosiery Items", "Hosiery"),
+        ]),
+        "images": 4,
+        "plus_suffix": ("X",),
+        "out": OUT / "2027",
+        "follows": ["2026", "vivace", "holiday", "hosiery"],
+    }),
 ])
 
 DEFAULT_CATALOGUE = "2026"

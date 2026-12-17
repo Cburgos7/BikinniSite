@@ -46,6 +46,14 @@ entry, not a new code path.
 | `vivace` | `2026-2027_Vivace_Descriptions.xlsx` | Swimwear, Vivace, Panties, Menswear | 1–8 | `Q` (8590 / 8590Q) | `out/vivace/` |
 | `holiday` | `2026_Holiday_Descriptions.xlsx` | 2026 Holiday | 1–4 | `Q`, `X` | `out/holiday/` |
 | `hosiery` | `2025-2026_Hosiery_Descriptions.xls` | 2025-2026 Hosiery | 1–3 | `Q`, `X` | `out/hosiery/` |
+| `2027` | `2027_Collection_Descriptions.xlsx` | Lingerie, Leather, Vinyl, Costumes, Hosiery Items | 1–4 | `X` | `out/2027/` |
+
+`2027` (added 2026-12-17) is the 2026 Collection's successor: 379 of its 460 styles
+are 2026 carry-overs, which `follows` leaves to the earlier builds. Of its 81 new
+styles only 12 were in the stock feed (pre-order, shipping January), and all 12
+are also in the Holiday/Vivace workbooks, so the 2027 build currently writes 0
+products. Rebuild it once the feed lists the new styles; photos come from
+`em2027collection.zip` (public link in the *Catalog Images* PDF).
 
 Workbooks overlap — 14 of Holiday's sellable styles are already carried by the
 2026 and Vivace releases. Each catalogue's `follows` list names the ones imported
@@ -225,10 +233,24 @@ per-order fee (not per item) and blind packaging. Someone re-keys every order.
 
 ## Refreshing
 
-Inventory moves constantly and 498 rows currently hold fewer than 10 units. Re-run
-the script against a fresh `liveinventory.csv` and re-import to update stock levels
-and drop sold-out styles. The descriptions workbook only changes when a new
-collection drops.
+Inventory moves constantly. The order agent's Lambda keeps the feed fresh in S3
+(`aws/README.md`). To push stock levels into Shopify:
+
+```bash
+python sync_stock.py --dry-run   # what would change, which products sell out
+python sync_stock.py             # every EM variant := feed QTY (0 if discontinued/absent)
+```
+
+Use `sync_stock.py`, not `push_products.py --inventory-only`: the builds drop
+sold-out rows, so `--inventory-only` never zeroes them and they stay buyable.
+New products and price changes come from rebuilding each catalogue against the
+fresh feed, then `push_products.py --out-dir <dir>` (creates only handles not yet
+in the store) and `--update-prices`. Watch for plus-size handles (`em-1496q`)
+whose regular-size parent is sold out: they rebuild as separate products but
+belong to the existing listing, so do not create them.
+
+The feed has typos: `44243X-2X` is listed with SIZE `1X` (fixed by hand when
+pushing em-44243 on 2026-12-17).
 
 ## Order agent (dry run)
 
