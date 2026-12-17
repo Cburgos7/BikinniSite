@@ -223,6 +223,28 @@ Resources:
       AlarmActions: [!Ref AlertTopic]
       OKActions: [!Ref AlertTopic]
 
+  StaleStockAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasCode
+    Properties:
+      AlarmName: velvettide-stock-file-stale
+      AlarmDescription: >-
+        The Elegant Moments stock file is more than 2 days old, so the agent's
+        stock checks are unreliable. Download a fresh one from
+        b2b.elegantmoments.com (My account, Downloads) on the PC; the Stock
+        Watch task uploads it. You get an OK email when the fresh file is in.
+      Namespace: VelvetTide/OrderAgent
+      MetricName: StockAgeHours
+      Dimensions: [{ Name: Function, Value: velvettide-order-agent }]
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 48
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
 Outputs:
   DataBucket: { Value: !Ref DataBucket }
   AlertTopic: { Value: !Ref AlertTopic }

@@ -181,6 +181,22 @@ def run_main(agent, argv):
     return 0
 
 
+def report_stock_age():
+    """Log the stock file's age as a CloudWatch metric (embedded metric
+    format: a JSON log line, no extra permission). The StaleStockAlarm emails
+    the owner when it passes 48 hours and again when a fresh file arrives."""
+    path = WORK / "source" / "liveinventory.csv"
+    hours = (time.time() - path.stat().st_mtime) / 3600
+    print(json.dumps({
+        "_aws": {"Timestamp": int(time.time() * 1000), "CloudWatchMetrics": [{
+            "Namespace": "VelvetTide/OrderAgent",
+            "Dimensions": [["Function"]],
+            "Metrics": [{"Name": "StockAgeHours", "Unit": "None"}]}]},
+        "Function": "velvettide-order-agent",
+        "StockAgeHours": round(hours, 2),
+    }))
+
+
 def handler(event, context):
     event = event or {}
     if event.get("self_test"):
@@ -195,6 +211,7 @@ def handler(event, context):
     try:
         load_secrets()
         prepare()
+        report_stock_age()
         agent = import_agent()
         try:
             rc = run_main(agent, ["--scheduled"])

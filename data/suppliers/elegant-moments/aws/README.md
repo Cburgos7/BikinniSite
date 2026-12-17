@@ -18,13 +18,22 @@ Account 585008062549, region **us-east-2**, CloudFormation stack
 | Run reports | `s3://…/reports/` (only written when there were orders; deleted after 30 days) |
 | Secrets | SSM Parameter Store, SecureString, `/velvettide/order-agent/<NAME>` |
 | Logs | CloudWatch `/aws/lambda/velvettide-order-agent` (30 days) |
-| Alerts | SNS `velvettide-order-agent-alerts` → email: run failed, or no run for an hour |
+| Alerts | SNS `velvettide-order-agent-alerts` → email: run failed, no run for an hour, or stock file over 48 h old |
 
 ## Common changes
 
-**Fresh stock file.** Upload a new `liveinventory.csv` to `inventory/`. The agent
-uses the object's `source-mtime` metadata (epoch seconds) as the file date if set,
-otherwise the upload time:
+**Fresh stock file.** The supplier's B2B site is behind Cloudflare bot protection,
+so the file can't be fetched by a script: download it by hand from
+b2b.elegantmoments.com (My account, Downloads) on the PC. The Windows task
+**VelvetTide Stock Watch** (`stock_watch.ps1`, every 10 min, while logged in) sees
+the newest `*inventory*.csv` in Downloads, checks it looks like the feed, copies it to
+`source/liveinventory.csv` and uploads it with its download time as `source-mtime`.
+Log: `out/stock_watch.log`. The **velvettide-stock-file-stale** alarm emails you
+when the file in S3 is over 48 hours old, and again (OK) when a fresh one lands.
+The Lambda logs the age as metric `VelvetTide/OrderAgent` `StockAgeHours`.
+
+Uploading by hand also works. The agent uses the object's `source-mtime` metadata
+(epoch seconds) as the file date if set, otherwise the upload time:
 
     aws s3 cp source/liveinventory.csv s3://velvettide-order-agent-585008062549/inventory/liveinventory.csv --region us-east-2
 
