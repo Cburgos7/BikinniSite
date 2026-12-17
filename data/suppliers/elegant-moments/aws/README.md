@@ -22,15 +22,16 @@ Account 585008062549, region **us-east-2**, CloudFormation stack
 
 ## Common changes
 
-**Fresh stock file.** The supplier's B2B site is behind Cloudflare bot protection,
-so the file can't be fetched by a script: download it by hand from
-b2b.elegantmoments.com (My account, Downloads) and upload it (command below).
-`stock_watch.ps1` can do the upload from a Windows PC, but its scheduled task was
-removed 2026-12-16 (owner wants nothing running on the PC). Waiting on Elegant
-Moments: if they will email the feed daily, the plan is for the Lambda to pick it
-up from the IONOS inbox. The **velvettide-stock-file-stale** alarm emails you
-when the file in S3 is over 48 hours old, and again (OK) when a fresh one lands.
-The Lambda logs the age as metric `VelvetTide/OrderAgent` `StockAgeHours`.
+**Fresh stock file (automatic).** Elegant Moments publishes the feed as a direct
+link on elegantmomentslingerie.com (b2b site > My account > Downloads > "Live
+Inventory Feed CSV"). That host has no bot challenge; the link carries its own HTTP
+basic-auth login. Store the whole link, exactly as copied, as SecureString
+`/velvettide/order-agent/STOCK_FEED_URL` (never in this public repo). The Lambda then
+fetches it at most once an hour, checks it looks like the feed (SKU and QTY_AVAILABLE
+columns, 500+ rows), and replaces `inventory/liveinventory.csv`, dated by the feed's
+Last-Modified header. A failed fetch keeps the previous file and is logged
+("stock feed: FETCH FAILED"); the **velvettide-stock-file-stale** alarm emails you if
+the file passes 48 hours. Force a fetch: invoke with `{"refresh_stock": true}`.
 
 Uploading by hand also works. The agent uses the object's `source-mtime` metadata
 (epoch seconds) as the file date if set, otherwise the upload time:

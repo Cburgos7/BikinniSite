@@ -113,7 +113,9 @@ Resources:
                   - !Sub "${DataBucket.Arn}/state/*"
               - Effect: Allow
                 Action: [s3:PutObject]
-                Resource: !Sub "${DataBucket.Arn}/reports/*"
+                Resource:
+                  - !Sub "${DataBucket.Arn}/reports/*"
+                  - !Sub "${DataBucket.Arn}/inventory/*"
               - Effect: Allow
                 Action: [s3:ListBucket]
                 Resource: !GetAtt DataBucket.Arn

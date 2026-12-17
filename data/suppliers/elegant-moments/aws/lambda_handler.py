@@ -26,6 +26,8 @@ retries are off, and each run takes an S3 lock (conditional PUT) as well.
 Event options (manual invocations only):
   {}                    normal scheduled run
   {"self_test": true}   the agent's offline self-test, no network, no S3 writes
+  {"refresh_stock": true}
+                        fetch the supplier stock feed now, whatever its age
   {"rehearse_order": "1009"}
                         rehearse ONE order whatever its tags: emails go to the
                         owner only. Refused unless the config is in rehearsal
@@ -71,6 +73,88 @@ def load_secrets():
             os.environ[key] = p["Value"]
             names.append(key)
     print(f"secrets loaded: {', '.join(sorted(names)) or 'none'}")
+
+
+# ── supplier stock feed ──────────────────────────────────────────────────────
+
+FEED_REFRESH_SECONDS = 55 * 60   # at most about once an hour
+FEED_MIN_ROWS = 500
+
+
+def _fetch_feed(url):
+    """GET the feed. The supplier's link carries HTTP basic auth in the URL
+    (user:pass@host); urllib needs it as a header. Never log the URL."""
+    import base64
+    import urllib.request
+    from email.utils import parsedate_to_datetime
+    from urllib.parse import urlsplit, urlunsplit, unquote
+
+    parts = urlsplit(url)
+    host = parts.hostname + (f":{parts.port}" if parts.port else "")
+    req = urllib.request.Request(
+        urlunsplit((parts.scheme, host, parts.path, parts.query, "")),
+        headers={"User-Agent": "VelvetTide-order-agent/1.0"})
+    if parts.username:
+        token = f"{unquote(parts.username)}:{unquote(parts.password or '')}"
+        req.add_header("Authorization",
+                       "Basic " + base64.b64encode(token.encode()).decode())
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        body = resp.read()
+        lm = resp.headers.get("Last-Modified")
+    source_ts = time.time()
+    if lm:
+        try:
+            source_ts = min(source_ts, parsedate_to_datetime(lm).timestamp())
+        except (TypeError, ValueError):
+            pass
+    return body, source_ts, bool(lm)
+
+
+def _check_feed(body):
+    import csv
+    import io
+    text = body.decode("utf-8-sig", errors="replace")
+    rows = list(csv.reader(io.StringIO(text)))
+    header = [h.strip().upper() for h in rows[0]] if rows else []
+    if "SKU" not in header or "QTY_AVAILABLE" not in header:
+        raise ValueError(f"not the stock feed (header {header[:6]})")
+    if len(rows) - 1 < FEED_MIN_ROWS:
+        raise ValueError(f"only {len(rows) - 1} rows (expected {FEED_MIN_ROWS}+)")
+    return len(rows) - 1
+
+
+def refresh_inventory(force=False):
+    """Keep s3://.../inventory/liveinventory.csv fresh from the supplier feed
+    (STOCK_FEED_URL in Parameter Store). Any failure keeps the previous file:
+    orders still run, and the stale-stock alarm reports it after 48 hours."""
+    url = os.environ.get("STOCK_FEED_URL")
+    if not url:
+        print("stock feed: STOCK_FEED_URL not set; using the uploaded file")
+        return
+    try:
+        head = s3.head_object(Bucket=BUCKET, Key=INVENTORY_KEY)
+        fetched = float(head.get("Metadata", {}).get("fetched-at", 0))
+    except ClientError:
+        fetched = 0
+    if not force and time.time() - fetched < FEED_REFRESH_SECONDS:
+        return
+    try:
+        body, source_ts, has_lm = _fetch_feed(url)
+        n = _check_feed(body)
+    except Exception as exc:  # never let the feed stop order handling
+        msg = str(exc).replace(url, "<feed url>")
+        print(f"stock feed: FETCH FAILED, keeping the previous file: "
+              f"{type(exc).__name__}: {msg[:200]}")
+        return
+    s3.put_object(Bucket=BUCKET, Key=INVENTORY_KEY, Body=body,
+                  ContentType="text/csv",
+                  Metadata={"source-mtime": str(int(source_ts)),
+                            "fetched-at": str(int(time.time())),
+                            "source": "supplier-feed"})
+    age_h = (time.time() - source_ts) / 3600
+    print(f"stock feed: refreshed, {n} rows, file dated "
+          f"{dt.datetime.utcfromtimestamp(source_ts).isoformat(timespec='minutes')}Z "
+          f"({age_h:.1f} h old{'' if has_lm else ', no Last-Modified: using fetch time'})")
 
 
 # ── lock ─────────────────────────────────────────────────────────────────────
@@ -214,6 +298,7 @@ def handler(event, context):
     take_lock(run_id)
     try:
         load_secrets()
+        refresh_inventory(force=bool(event.get("refresh_stock")))
         prepare()
         report_stock_age()
         argv = ["--scheduled"]
