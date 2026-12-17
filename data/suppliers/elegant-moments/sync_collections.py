@@ -30,7 +30,7 @@ COLLECTION_TAGS = OrderedDict([
     ("lingerie", {
         "title": "Lingerie",
         "tags": ["Lingerie", "Babydoll", "Teddy", "Bra Set", "Bra", "Thong",
-                 "G-String", "Panty", "Bodystocking", "Robe", "Chemise",
+                 "G-String", "Panty", "Bodystocking", "Robe", "Chemise", "Teddiette",
                  "Corset", "Bustier", "Camisole", "Slip", "Garter", "Hosiery"],
         # The Vivace catalogue includes men's thongs and briefs. They match the
         # garment tags above but do not belong in a women's lingerie collection.
