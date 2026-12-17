@@ -13,7 +13,7 @@ Legend: ✅ done · ⚠️ needs the owner · 🔧 Claude can do once approved
 | 1 | Real payment provider; turn off the test gateway | Test gateway only — every order so far is `test: true` | ⚠️ Owner (Settings → Payments) |
 | 2 | Shipping rate set to **free on every order** | Theme says free; admin rate unverified (app lacks `read_shipping`) | ⚠️ Owner (Settings → Shipping and delivery) |
 | 3 | Shipping policy updated to "free on every order" | Draft in `.planning/research/POLICIES.md` §B | ⚠️ Owner (Settings → Policies) |
-| 4 | Order forwarding to Elegant Moments switched on | Flow works end to end (#1006) but only emails us | ⚠️ Owner adds `dropship@elegantmomentslingerie.com` in Flow — or 🔧 email agent (`.planning/research/EMAIL-AGENT.md`) |
+| 4 | Order forwarding to Elegant Moments switched on | 2026-12-17: email agent runs in AWS in **rehearsal** (emails come to owner; refunds will Cc Jim). Flow still tags every order `em-sent`, so rehearsals only run by hand | ⚠️ Owner: check rehearsal mail arrived, get EM's OK on ship-the-rest, turn Flow off · 🔧 then switch the agent to the supplier |
 | 5 | Verify `premierle.com` as a Shopify email sender (CNAME + DMARC at IONOS) | Not done; order mail goes out via shopifyemail.com and can be filtered silently | ⚠️ Owner (DNS) |
 | 6 | Custom domain | **Primary domain is still `velvet-tide-2.myshopify.com`** | ⚠️ Owner buys/connects; decide which domain |
 | 7 | Refund, shipping and terms policies published | Drafts in `POLICIES.md`; can't read live policies (no `read_legal_policies`) | ⚠️ Owner pastes, or grants scope |
@@ -31,12 +31,12 @@ Legend: ✅ done · ⚠️ needs the owner · 🔧 Claude can do once approved
 | 14 | Valentine's collection and home page | ✅ /collections/valentines live; home page row added | ⚠️ post per `research/VALENTINES-SOCIAL.md` |
 | 15 | 10 draft hosiery products | ✅ 2026-12-10: photos attached from the hosiery image set, published, added to /hosiery — 0 drafts left | — |
 | 16 | `sale` collection is empty but linked from the nav | 0 products | ⚠️ decide: hide link or add items |
-| 17 | Re-pull supplier inventory before launch | Local `liveinventory.csv` is from Aug 18 | ⚠️ download, 🔧 re-run import with `--inventory-only` |
+| 17 | Re-pull supplier inventory before launch | ✅ 2026-12-17: feed auto-fetched hourly in AWS; store synced (`sync_stock.py`), 40 new products live, 20 repriced, 70 sold out. Re-run `sync_stock.py` before launch | 🔧 |
 | 18 | Compare-at prices (show a "was" price)? | Open question from repricing | ⚠️ decide |
 
 ## Done
 
-- ✅ Theme v1.0 (6 phases), 663 products live with photos
+- ✅ Theme v1.0 (6 phases); 713 Elegant Moments products with photos (40 added 2026-12-17)
 - ✅ Free shipping copy and 6× pricing ($29.95 floor) live — 2026-12-09
 - ✅ Affiliate signup embedded on /pages/affiliates
 - ✅ Flow outbound order email with duplicate guard (`em-sent`)
