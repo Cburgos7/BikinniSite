@@ -24,11 +24,11 @@ Account 585008062549, region **us-east-2**, CloudFormation stack
 
 **Fresh stock file.** The supplier's B2B site is behind Cloudflare bot protection,
 so the file can't be fetched by a script: download it by hand from
-b2b.elegantmoments.com (My account, Downloads) on the PC. The Windows task
-**VelvetTide Stock Watch** (`stock_watch.ps1`, every 10 min, while logged in) sees
-the newest `*inventory*.csv` in Downloads, checks it looks like the feed, copies it to
-`source/liveinventory.csv` and uploads it with its download time as `source-mtime`.
-Log: `out/stock_watch.log`. The **velvettide-stock-file-stale** alarm emails you
+b2b.elegantmoments.com (My account, Downloads) and upload it (command below).
+`stock_watch.ps1` can do the upload from a Windows PC, but its scheduled task was
+removed 2026-12-16 (owner wants nothing running on the PC). Waiting on Elegant
+Moments: if they will email the feed daily, the plan is for the Lambda to pick it
+up from the IONOS inbox. The **velvettide-stock-file-stale** alarm emails you
 when the file in S3 is over 48 hours old, and again (OK) when a fresh one lands.
 The Lambda logs the age as metric `VelvetTide/OrderAgent` `StockAgeHours`.
 
@@ -44,6 +44,15 @@ config switch:
     aws ssm put-parameter --region us-east-2 --type SecureString --name /velvettide/order-agent/IONOS_SMTP_PASSWORD --value '<password>'
 
 and in `config/order_config.json`: `"agent": {"send_enabled": true, "send_to": "owner"}`.
+Done 2026-12-16: secrets stored, rehearsal on, #1009 rehearsed through IONOS.
+
+**Rehearse one order** (any order, whatever its tags; only while in rehearsal):
+
+    aws lambda invoke --region us-east-2 --function-name velvettide-order-agent \
+        --cli-binary-format raw-in-base64-out --payload '{"rehearse_order": "1009"}' out.json
+
+Shopify Flow tags every paid order `em-sent` within seconds, so scheduled
+rehearsal runs find nothing until Flow's tagging is off.
 
 **Go live.** Turn the Shopify Flow forwarding workflow off first, then set
 `"send_to": "supplier"`.

@@ -26,6 +26,10 @@ retries are off, and each run takes an S3 lock (conditional PUT) as well.
 Event options (manual invocations only):
   {}                    normal scheduled run
   {"self_test": true}   the agent's offline self-test, no network, no S3 writes
+  {"rehearse_order": "1009"}
+                        rehearse ONE order whatever its tags: emails go to the
+                        owner only. Refused unless the config is in rehearsal
+                        (agent.send_enabled true, agent.send_to "owner").
 """
 import datetime as dt
 import importlib
@@ -212,9 +216,18 @@ def handler(event, context):
         load_secrets()
         prepare()
         report_stock_age()
+        argv = ["--scheduled"]
+        if event.get("rehearse_order"):
+            cfg_path = WORK / "flow" / "order_config.json"
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+            a = cfg.get("agent") or {}
+            if not (a.get("send_enabled") is True and a.get("send_to", "owner") == "owner"):
+                raise RuntimeError("rehearse_order needs the config in rehearsal mode "
+                                   '(agent.send_enabled true, agent.send_to "owner")')
+            argv = ["--send", "--order", str(event["rehearse_order"])]
         agent = import_agent()
         try:
-            rc = run_main(agent, ["--scheduled"])
+            rc = run_main(agent, argv)
         finally:
             upload_reports(agent)
         return {"ok": rc == 0}
