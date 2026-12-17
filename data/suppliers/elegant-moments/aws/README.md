@@ -46,6 +46,12 @@ config switch:
 and in `config/order_config.json`: `"agent": {"send_enabled": true, "send_to": "owner"}`.
 Done 2026-12-16: secrets stored, rehearsal on, #1009 rehearsed through IONOS.
 
+**Refund notices to the refunds contact.** `"refund_cc": ["<address>"]` under
+`agent` in `config/order_config.json` Cc's every notice that involves a customer
+refund (a PARTIAL, or a HOLD with money owed). Subject starts `REFUND NEEDED` for
+partials. Live mode only; rehearsal notices name them but go to the owner alone.
+In Shopify, `tag:em-partial` lists every order shipped short. Set 2026-12-16.
+
 **Rehearse one order** (any order, whatever its tags; only while in rehearsal):
 
     aws lambda invoke --region us-east-2 --function-name velvettide-order-agent \

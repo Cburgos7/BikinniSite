@@ -510,6 +510,10 @@ AGENT_DEFAULTS = {
     "smtp_host": "smtp.ionos.com",
     "smtp_port": 465,             # 465 = implicit TLS; 587 = STARTTLS
     "smtp_security": "ssl",       # "ssl" | "starttls" | "none" (local tests only)
+    # Who else gets every notice that involves a customer refund (Cc), so refunds
+    # are tracked by the person who issues them. Live mode only; a rehearsal
+    # notice names them but goes to the owner alone.
+    "refund_cc": [],
 }
 
 TAGS_ADD = """
@@ -588,15 +592,34 @@ def supplier_message(d, owner, rehearsal):
                         e["message_id"])
 
 
-def owner_message(d, owner, inv_meta, rehearsal, extra=""):
-    head = {"PARTIAL": f"refund ${d.get('refund', {}).get('total', '?')} owed",
-            "HOLD": "needs you", "ERROR": "needs you"}.get(d["decision"], "")
-    subject = f"[Velvet Tide agent] {d['decision']} {d['order']}: {head}"
+def refund_due(d):
+    try:
+        return Decimal(d.get("refund", {}).get("total", "0")) > 0
+    except Exception:
+        return False
+
+
+def owner_message(d, owner, inv_meta, rehearsal, extra="", refund_cc=()):
+    amount = d.get("refund", {}).get("total", "?")
+    if d["decision"] == "PARTIAL":
+        subject = (f"[Velvet Tide agent] REFUND NEEDED {d['order']}: ${amount} "
+                   "(items out of stock, rest shipped)")
+    elif d["decision"] == "HOLD" and refund_due(d):
+        subject = (f"[Velvet Tide agent] HOLD {d['order']}: not shipped, "
+                   f"refund up to ${amount} may be needed")
+    else:
+        subject = f"[Velvet Tide agent] {d['decision']} {d['order']}: needs you"
     if rehearsal:
         subject = "[REHEARSAL] " + subject
     body = (extra + "\n\n" if extra else "") + (
         hold_notice(d, inv_meta) if d.get("refund") else "")
-    return make_message(owner, owner, None, subject, body.strip() + "\n")
+    cc = list(refund_cc) if refund_due(d) else []
+    if cc and rehearsal:
+        body += ("\n\nRehearsal: in live mode this notice also goes to "
+                 + ", ".join(cc) + ".")
+        cc = []
+    return make_message(owner, owner, ", ".join(cc) or None, subject,
+                        body.strip() + "\n")
 
 
 def _marker(order_id, rehearsal):
@@ -672,7 +695,8 @@ def act(d, ctx):
             return "sent; tagging failed (marker blocks resend)"
         if d["decision"] == "PARTIAL":
             try:
-                mailer.send(owner_message(d, owner, inv, rehearsal))
+                mailer.send(owner_message(d, owner, inv, rehearsal,
+                                          refund_cc=ctx.get("refund_cc", ())))
             except Exception as exc:
                 print(f"  !! sent, but the refund notice failed: {exc}", file=sys.stderr)
                 return "sent; refund notice to owner FAILED (see stderr)"
@@ -681,7 +705,8 @@ def act(d, ctx):
 
     # HOLD: tell the owner first; tag only once the notice went out, so a failed
     # notice is simply retried on the next run.
-    mailer.send(owner_message(d, owner, inv, rehearsal))
+    mailer.send(owner_message(d, owner, inv, rehearsal,
+                              refund_cc=ctx.get("refund_cc", ())))
     if rehearsal:
         _write_marker(marker, "held")
     tag(TAG_HOLD)
@@ -717,6 +742,12 @@ def send_context(cfg):
     if agent["send_to"] not in ("owner", "supplier"):
         raise SendRefused(f'agent.send_to must be "owner" or "supplier", not '
                           f"{agent['send_to']!r}")
+    refund_cc = agent["refund_cc"]
+    if isinstance(refund_cc, str):
+        refund_cc = [refund_cc]
+    if not all(isinstance(a, str) and "@" in a for a in refund_cc):
+        raise SendRefused(f"agent.refund_cc must be a list of email addresses, "
+                          f"not {agent['refund_cc']!r}")
     load_env_file(HERE / ".env")
     user = os.environ.get("IONOS_SMTP_USER", "")
     password = os.environ.get("IONOS_SMTP_PASSWORD", "")
@@ -727,6 +758,7 @@ def send_context(cfg):
         "owner": cfg.get("sender_email") or DEFAULT_OWNER,
         "mailer": Mailer(agent["smtp_host"], agent["smtp_port"],
                          agent["smtp_security"], user, password),
+        "refund_cc": refund_cc,
     }
 
 
@@ -1144,7 +1176,7 @@ def self_test():
             self.sent, self.fail, self.log = [], fail, None
 
         def send(self, msg):
-            self.log.append(("mail", msg["To"], msg["Subject"]))
+            self.log.append(("mail", msg["To"], msg["Subject"], msg["Cc"]))
             if self.fail(msg):
                 raise smtplib.SMTPDataError(554, b"rejected (test)")
             self.sent.append(msg)
@@ -1162,7 +1194,8 @@ def self_test():
         mailer = mailer or FakeMailer()
         mailer.log = log
         return {"rehearsal": rehearsal, "owner": "owner@example.test", "mailer": mailer,
-                "wadmin": TagOnlyAdmin(FakeShopify(log)), "inv_meta": inv_meta}, log
+                "wadmin": TagOnlyAdmin(FakeShopify(log)), "inv_meta": inv_meta,
+                "refund_cc": ["refunds@example.test"]}, log
 
     send_d = evaluate(_fake_order("#P1", [_fake_line("2990BP", 1, "29.95", style="2990")]),
                       inv, 0, cfg)
@@ -1186,7 +1219,10 @@ def self_test():
     check("live PARTIAL: supplier email, tags em-sent+em-partial, then refund notice",
           [x[0] for x in log] == ["mail", "tag", "mail"]
           and log[1] == ("tag", TAG_SENT, TAG_PARTIAL)
-          and log[2][1] == "owner@example.test" and "refund $60.00" in log[2][2], log)
+          and log[2][1] == "owner@example.test" and "REFUND NEEDED #P2: $60.00" in log[2][2],
+          log)
+    check("refund notice is copied to refund_cc; the supplier email is not",
+          log[2][3] == "refunds@example.test" and log[0][3] != "refunds@example.test", log)
 
     fail_d = evaluate(_fake_order("#P3", [_fake_line("2990BP", 1, "29.95", style="2990")]),
                       inv, 0, cfg)
@@ -1218,6 +1254,22 @@ def self_test():
     act(hold_d, c)
     check("live HOLD: owner notice, then em-hold",
           [x[0] for x in log] == ["mail", "tag"] and log[1] == ("tag", TAG_HOLD), log)
+    check("HOLD with a refund (unknown SKU, $25) is copied to refund_cc",
+          log[0][3] == "refunds@example.test" and "refund up to $25.00" in log[0][2], log)
+    data_d = evaluate(_fake_order("#P7", [_fake_line("2990BP", 1, "29.95", style="")]),
+                      inv, 0, cfg)
+    c, log = ctx_for(False)
+    act(data_d, c)
+    check("HOLD with no refund (data problem) is not copied to refund_cc",
+          log[0][3] is None, log)
+    reh_p = evaluate(_fake_order("#P8", [
+        _fake_line("L2316XP", 3, "30.00", style="L2316X"),
+        _fake_line("2990BP", 1, "29.95", style="2990")]), inv, 0, cfg)
+    c, log = ctx_for(True)
+    act(reh_p, c)
+    body = c["mailer"].sent[-1].get_content()
+    check("rehearsal refund notice goes to the owner only and names refund_cc",
+          log[-1][3] is None and "also goes to refunds@example.test" in body, log)
     hold2 = evaluate(_fake_order("#P6", [_fake_line("NOPE", 1, "25.00", style="NOPE")]),
                      inv, 0, cfg)
     c, log = ctx_for(False, FakeMailer(fail=lambda m: True))
@@ -1249,6 +1301,12 @@ def self_test():
         except SendRefused as exc:
             ok = why in str(exc)
         check(f"--send refused without a valid {why}", ok)
+    try:
+        send_context({"agent": {"send_enabled": True, "refund_cc": ["not-an-address"]}})
+        ok = False
+    except SendRefused as exc:
+        ok = "refund_cc" in str(exc)
+    check("--send refused when refund_cc holds a non-address", ok)
     MARKER_DIR = saved_markers
 
     print(f"\n{sum(results)}/{len(results)} passed")
